@@ -1,0 +1,24 @@
+Proprietary Source-Available License — All Rights Reserved
+
+Copyright (c) 2026 Salvatore Bottalico (Sasy-Dev). All Rights Reserved.
+
+1. Permitted Use:
+   Individuals and organizations are granted a limited, non-exclusive,
+   non-transferable, royalty-free right to download, compile, and run the
+   Software solely for their own end-user web browsing, free of charge.
+
+2. Restrictions (Modification, Redistribution & Commercial Sale):
+   Only the Copyright Holder (Salvatore Bottalico / Sasy-Dev) holds the
+   exclusive right to modify, adapt, create derivative works from,
+   redistribute, sublicense, or sell the Software (in source or binary form),
+   unless explicit prior written permission is granted by the Copyright Holder.
+
+3. Third-Party Libraries:
+   The Software dynamically links to third-party open-source libraries
+   (GTK3, WebKit2GTK, libsoup, SQLite3, OpenSSL), which remain governed by
+   their respective licenses (LGPL, Public Domain, Apache-2.0).
+
+4. Disclaimer:
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.

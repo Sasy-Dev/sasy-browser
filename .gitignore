@@ -1,0 +1,13 @@
+build/
+sasy-browser
+mybrowser
+run_tests
+*.o
+*.bak
+*.db
+*.db-wal
+*.db-shm
+*.deb
+*.tar.gz
+.vscode/
+.DS_Store
