@@ -2,20 +2,21 @@
 
 An ultra-lightweight, privacy-first **Dual-Engine** desktop web browser for Linux written in **C++17** (`GTK3`, `WebKit2GTK 4.1`, `libsoup-3.0`, `SQLite3`, `OpenSSL`).
 
-## Architecture: Dual-Engine + Lazy WebKit Teardown
+## Architecture & Vision
 
-- **MiniEngine (Reader Engine):** Pure C++ HTML parser & GTK3 renderer with zero JavaScript, async resized inline images (`GdkPixbufLoader`), basic inline CSS, `GtkGrid` tables, interactive `GET`/`POST` forms, right-click search, and automatic SPA detection (~25–60 MB real PSS RAM).
-- **WebKit2GTK 4.1 (Full Engine):** Starts lazily *only* when a modern web app requires it. When the last WebKit tab is closed or put to sleep, `Sasy-Browser` destroys the `WebKitWebContext` and frees helper processes (`WebKitWebProcess` / `WebKitNetworkProcess`).
-- **Auto-Engine per Domain:** Automatically routes reading sites (Wikipedia, news, documentation) to `MiniEngine` and web apps (YouTube, social) to `WebKit`, remembering your manual choices.
+- **Conception & Direction:** Conceived, architected, and system-directed by `Sasy-Dev`. The dual-engine design, aggressive memory-lifecycle management, and feature specifications were guided through iterative AI-assisted systems engineering.
+- **MiniEngine (Reader Engine):** Pure C++ HTML parser & GTK3 renderer with zero JavaScript, async resized inline images (`GdkPixbufLoader`), basic inline CSS, `GtkGrid` tables, interactive `GET`/`POST` forms, right-click search, and SPA detection (~25–60 MB real PSS RAM).
+- **WebKit2GTK 4.1 (Full Engine):** Starts lazily *only* when modern web applications require it. When the last WebKit tab is closed or put to sleep, `Sasy-Browser` completely destroys the `WebKitWebContext`, terminates helper processes (`WebKitWebProcess` / `WebKitNetworkProcess`), and releases memory back to the operating system via `malloc_trim`.
+- **Auto-Engine per Domain:** Automatically routes reading sites (Wikipedia, documentation, news) to `MiniEngine` and heavy web apps (YouTube, social networks) to `WebKit`, remembering user preferences per domain.
 
 ## Key Features
 
-- **Low-RAM Optimizations:** Real multi-process `PSS` monitor (`/proc/<pid>/smaps_rollup`), automatic **Tab Sleeping** (`[Zzz]`), viewport culling & off-screen image unloading with configurable overscan buffer, `No-JIT` mode (`JSC_useJIT=false`), and external **`mpv`** video handoff (`Ctrl+M`).
+- **Low-RAM Systems Engineering:** Multi-process `PSS` monitor (`/proc/<pid>/smaps_rollup`), automatic **Tab Sleeping** (`[Zzz]`), viewport culling & off-screen image unloading with overscan buffer, `No-JIT` mode (`JSC_useJIT=false`), and external hardware-accelerated **`mpv`** video playback (`Ctrl+M`).
 - **SQLite3 Persistence (WAL):** Bookmarks (searchable), History (searchable), Search Index, Download queue, Site Zoom, Site Permissions, and Local AI cache stored in `~/.config/sasy-browser/sasybrowser.db`.
-- **Encrypted Password Manager (`sasy://passwords`):** **AES-256-GCM + PBKDF2-HMAC-SHA256** (`OpenSSL libcrypto`) with automatic login autofill in both engines (disabled in Incognito).
-- **Download Manager (`sasy://downloads`):** 32 KB streaming async downloads with **Pause / Resume (`HTTP Range`)**, desktop notifications (`notify-send`), `Open Folder`, and `Delete File`.
-- **Local AI Assistant (`sasy://ai`):** Connects to a local OpenAI-compatible server (**Ollama** / **`llama-server`** with e.g. `qwen2.5:1.5b`) with SQLite answer caching and optional current-page context.
-- **Chrome-Style UI:** Top tab strip with drag-and-drop reordering, middle-click close, audio indicator (`🔊`/`🔇`) + Mute, `Move to New Window`, global `Ctrl+F` Find bar, Incognito mode (`Ctrl+Shift+N`), per-domain cookie manager (`sasy://cookies`), Userscripts/UserStyles (`sasy://extensions`), and `.tar.gz` profile Backup/Restore (`sasy://backup`).
+- **Encrypted Password Manager (`sasy://passwords`):** **AES-256-GCM + PBKDF2-HMAC-SHA256** (`OpenSSL libcrypto`) with automatic login autofill (disabled in Incognito).
+- **Download Manager (`sasy://downloads`):** 32 KB chunked streaming async downloads with **Pause / Resume (`HTTP Range`)**, desktop notifications (`notify-send`), `Open Folder`, and `Delete File`.
+- **Local AI Assistant (`sasy://ai`):** Compatible with local OpenAI-compatible endpoints (**Ollama** / **`llama-server`** running e.g. `qwen2.5:1.5b`) with SQLite answer caching and optional current-page context.
+- **Desktop Chrome-Style UI:** Tab strip with drag-and-drop reordering, middle-click close, audio indicators (`🔊`/`🔇`) + Mute, `Move to New Window`, global `Ctrl+F` Find bar, Incognito (`Ctrl+Shift+N`), per-domain cookies (`sasy://cookies`), Userscripts/UserStyles (`sasy://extensions`), and `.tar.gz` Backup/Restore (`sasy://backup`).
 
 ## Dependencies
 
@@ -28,7 +29,7 @@ sudo pacman -S base-devel clang cmake pkgconf gtk3 webkit2gtk-4.1 libsoup3 sqlit
 Fedora:
 sudo dnf install gcc-c++ clang cmake pkgconf-pkg-config \
   gtk3-devel webkit2gtk4.1-devel libsoup3-devel sqlite-devel openssl-devel
-(Optional runtime tools: mpv for external video playback, libnotify / notify-send for desktop notifications, ollama for Local AI.)
+(Optional runtime tools: mpv for video playback, libnotify / notify-send for desktop notifications, ollama for Local AI.)
 Build, Test & Install
 # Quick build
 ./build.sh && ./run.sh
@@ -46,8 +47,6 @@ clang++ -std=c++17 -Isrc src/utils.cpp src/config.cpp src/db.cpp src/passwords.c
 Shortcuts & Internal Pages
 Ctrl+L Omnibox | Ctrl+T New Tab | Ctrl+Shift+N Incognito | Ctrl+W Close | Ctrl+F Find | Ctrl+D Bookmark | Ctrl+M Play in mpv | Ctrl++/-/0 Zoom
 sasy://home, sasy://search, sasy://bookmarks, sasy://history, sasy://downloads, sasy://passwords, sasy://cookies, sasy://ai, sasy://extensions, sasy://permissions, sasy://backup, sasy://settings, sasy://account
-
-## License
-
-Copyright (c) 2026 Salvatore Bottalico (`Sasy-Dev`). **All Rights Reserved.**
-Free to download, compile, and use for personal or internal browsing. Modification, redistribution, derivative works, and commercial sale are strictly reserved exclusively to the author (`Sasy-Dev`). See [LICENSE](LICENSE).
+License
+Copyright (c) 2026 Sasy-Dev. All Rights Reserved.
+Free to download, compile, and use for personal or internal browsing. Modification, redistribution, derivative works, and commercial sale are strictly reserved exclusively to the author (Sasy-Dev). See LICENSE.
