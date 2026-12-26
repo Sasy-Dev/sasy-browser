@@ -4,6 +4,15 @@
 
 An ultra-lightweight, privacy-first **Dual-Engine** desktop web browser for Linux written in **C++17** (`GTK3`, `WebKit2GTK 4.1`, `libsoup-3.0`, `SQLite3`, `OpenSSL`).
 
+## Dual-Engine Comparison (Web vs Mini)
+
+Sasy-Browser lets you switch engines instantly on the same tab to balance functionality and extreme RAM efficiency:
+
+| Full WebKit Engine (Web) | MiniEngine (Mini / Reader) |
+| :---: | :---: ||
+| ![Web Engine](data/screenshot1.png) | ![Mini Engine](data/screenshot2.png) |
+| *Full JS, heavy apps, media (~250–350 MB PSS)* | *Pure text, images, forms, zero JS (~40–75 MB PSS)* |
+
 ## Architecture & Vision
 
 - **Conception & Direction:** Conceived, architected, and system-directed by `Sasy-Dev`. The dual-engine design, aggressive memory-lifecycle management, and feature specifications were guided through iterative AI-assisted systems engineering.
