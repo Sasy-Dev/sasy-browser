@@ -1,5 +1,7 @@
 # Sasy-Browser
 
+<p align="center"><img src="data/screenshot.png" alt="Sasy-Browser Screenshot" width="850"></p>
+
 An ultra-lightweight, privacy-first **Dual-Engine** desktop web browser for Linux written in **C++17** (`GTK3`, `WebKit2GTK 4.1`, `libsoup-3.0`, `SQLite3`, `OpenSSL`).
 
 ## Architecture & Vision
