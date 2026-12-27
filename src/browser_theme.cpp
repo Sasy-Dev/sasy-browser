@@ -65,7 +65,7 @@ gboolean on_ram_timer(gpointer user_data) {
 void apply_ucm_policies(const BrowserApp* app, WebKitUserContentManager* ucm) {
     if (!ucm) return;
     apply_content_filters(app->filters, ucm, app->config.adblock_enabled, false);
-    inject_enabled_extensions(ucm);
+    inject_enabled_extensions(ucm, const_cast<AppDatabase&>(app->db));
     webkit_user_content_manager_remove_all_scripts(ucm);
     webkit_user_content_manager_remove_all_style_sheets(ucm);
     if (!app->config.viewport_culling) return;
@@ -148,7 +148,7 @@ button.home-tile-btn { background-color: #ffffff; background-image: none; border
 button.home-tile-btn:hover { background-color: #eef1f5; border-color: #1a73e8; }
 label.home-tile-ico { color: #1a73e8; font-size: 20px; }
 label.home-tile-lbl { color: #202124; font-size: 12px; font-weight: 600; }
-frame.mini-table { border: 1px solid #d8dde4; border-radius: 10px; background-color: #ffffff; }
+frame.mini-table, frame.mini-card { border: 1px solid #d8dde4; border-radius: 12px; background-color: #ffffff; }
 label.mini-th { font-weight: 700; color: #1a73e8; }
 textview.mini-view, textview.mini-view text { background-color: #f4f6f9; color: #202124; }
 progressbar trough { background-color: transparent; border: none; min-height: 2px; }
@@ -177,7 +177,7 @@ button.home-tile-btn { background-color: #16161a; background-image: none; border
 button.home-tile-btn:hover { background-color: #212128; border-color: #8ab4f8; }
 label.home-tile-ico { color: #8ab4f8; font-size: 20px; }
 label.home-tile-lbl { color: #f1f3f4; font-size: 12px; font-weight: 600; }
-frame.mini-table { border: 1px solid #2e2e36; border-radius: 10px; background-color: #141418; }
+frame.mini-table, frame.mini-card { border: 1px solid #2e2e36; border-radius: 12px; background-color: #16161a; }
 label.mini-th { font-weight: 700; color: #8ab4f8; }
 textview.mini-view, textview.mini-view text { background-color: #0b0b0d; color: #f1f3f4; }
 progressbar trough { background-color: transparent; border: none; min-height: 2px; }

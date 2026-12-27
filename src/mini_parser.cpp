@@ -1,4 +1,5 @@
 #include "mini_engine_internal.hpp"
+#include "mini_css.hpp"
 #include "utils.hpp"
 
 #include <algorithm>
@@ -117,16 +118,17 @@ static void on_form_submit_clicked(GtkWidget*, gpointer user_data) {
 static void on_form_submit_destroy(GtkWidget*, gpointer user_data) { delete static_cast<FormSubmitCtx*>(user_data); }
 
 struct TableCell { std::string text; std::string href; bool is_header = false; };
-struct TableCellClick { MiniView* mv; std::string href; };
+struct FlexCardItem { std::string title; std::string body; std::string href; std::string bg_color; };
+struct LinkClickCtx { MiniView* mv; std::string href; };
 
-static void on_table_link_clicked(GtkButton*, gpointer d) {
-    auto* c = static_cast<TableCellClick*>(d);
+static void on_widget_link_clicked(GtkButton*, gpointer d) {
+    auto* c = static_cast<LinkClickCtx*>(d);
     if (c && c->mv && !c->href.empty()) {
         if (c->mv->callbacks.on_link_clicked) c->mv->callbacks.on_link_clicked(c->href);
         else mini_load_url(c->mv, c->href, true);
     }
 }
-static void on_table_link_destroy(GtkWidget*, gpointer d) { delete static_cast<TableCellClick*>(d); }
+static void on_widget_link_destroy(GtkWidget*, gpointer d) { delete static_cast<LinkClickCtx*>(d); }
 
 static void insert_table_widget(MiniView* mv, const std::vector<std::vector<TableCell>>& rows) {
     if (rows.empty()) return;
@@ -148,9 +150,9 @@ static void insert_table_widget(MiniView* mv, const std::vector<std::vector<Tabl
                 GtkWidget* btn = gtk_button_new_with_label(txt.c_str());
                 gtk_button_set_relief(GTK_BUTTON(btn), GTK_RELIEF_NONE);
                 gtk_style_context_add_class(gtk_widget_get_style_context(btn), "icon-btn");
-                auto* cl = new TableCellClick{mv, cell.href};
-                g_signal_connect(btn, "clicked", G_CALLBACK(on_table_link_clicked), cl);
-                g_signal_connect(btn, "destroy", G_CALLBACK(on_table_link_destroy), cl);
+                auto* cl = new LinkClickCtx{mv, cell.href};
+                g_signal_connect(btn, "clicked", G_CALLBACK(on_widget_link_clicked), cl);
+                g_signal_connect(btn, "destroy", G_CALLBACK(on_widget_link_destroy), cl);
                 gtk_grid_attach(GTK_GRID(grid), btn, static_cast<gint>(c), static_cast<gint>(r), 1, 1);
             } else {
                 GtkWidget* lbl = gtk_label_new(txt.c_str());
@@ -167,9 +169,70 @@ static void insert_table_widget(MiniView* mv, const std::vector<std::vector<Tabl
     mini_append_text(mv, "\n");
 }
 
+static void insert_flex_grid_widget(MiniView* mv, const std::vector<FlexCardItem>& items) {
+    if (items.empty()) return;
+    GtkWidget* flow = gtk_flow_box_new();
+    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(flow), GTK_SELECTION_NONE);
+    gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(flow), 1);
+    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(flow), 4);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(flow), 10);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(flow), 10);
+    gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(flow), FALSE);
+
+    size_t cap = std::min<size_t>(items.size(), 24);
+    for (size_t i = 0; i < cap; ++i) {
+        const FlexCardItem& it = items[i];
+        std::string title = trim(it.title);
+        std::string body = trim(it.body);
+        if (title.empty() && body.empty()) continue;
+
+        GtkWidget* frame = gtk_frame_new(nullptr);
+        gtk_style_context_add_class(gtk_widget_get_style_context(frame), "mini-card");
+        GtkWidget* vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+        gtk_container_set_border_width(GTK_CONTAINER(vbox), 10);
+
+        if (!it.href.empty()) {
+            std::string btn_lbl = !title.empty() ? title : body;
+            if (btn_lbl.size() > 60) btn_lbl = btn_lbl.substr(0, 57) + "...";
+            GtkWidget* btn = gtk_button_new_with_label(btn_lbl.c_str());
+            gtk_button_set_relief(GTK_BUTTON(btn), GTK_RELIEF_NONE);
+            gtk_style_context_add_class(gtk_widget_get_style_context(btn), "icon-btn");
+            auto* cl = new LinkClickCtx{mv, it.href};
+            g_signal_connect(btn, "clicked", G_CALLBACK(on_widget_link_clicked), cl);
+            g_signal_connect(btn, "destroy", G_CALLBACK(on_widget_link_destroy), cl);
+            gtk_box_pack_start(GTK_BOX(vbox), btn, FALSE, FALSE, 0);
+            if (!title.empty() && !body.empty()) {
+                if (body.size() > 140) body = body.substr(0, 137) + "...";
+                GtkWidget* bl = gtk_label_new(body.c_str());
+                gtk_label_set_xalign(GTK_LABEL(bl), 0.0f);
+                gtk_label_set_line_wrap(GTK_LABEL(bl), TRUE);
+                gtk_label_set_max_width_chars(GTK_LABEL(bl), 28);
+                gtk_box_pack_start(GTK_BOX(vbox), bl, FALSE, FALSE, 0);
+            }
+        } else {
+            std::string full = (!title.empty() && !body.empty()) ? (title + "\n" + body) : (title.empty() ? body : title);
+            if (full.size() > 160) full = full.substr(0, 157) + "...";
+            GtkWidget* lbl = gtk_label_new(full.c_str());
+            gtk_label_set_xalign(GTK_LABEL(lbl), 0.0f);
+            gtk_label_set_line_wrap(GTK_LABEL(lbl), TRUE);
+            gtk_label_set_max_width_chars(GTK_LABEL(lbl), 28);
+            gtk_box_pack_start(GTK_BOX(vbox), lbl, FALSE, FALSE, 0);
+        }
+        gtk_container_add(GTK_CONTAINER(frame), vbox);
+        gtk_flow_box_insert(GTK_FLOW_BOX(flow), frame, -1);
+    }
+    insert_widget_at_end(mv, flow);
+    mini_append_text(mv, "\n");
+}
+
 static bool is_skip_container_tag(const std::string& tag) {
-    return tag == "script" || tag == "style" || tag == "svg" || tag == "noscript" ||
-           tag == "template" || tag == "datalist";
+    return tag == "script" || tag == "svg" || tag == "noscript" || tag == "template" || tag == "datalist";
+}
+
+static bool is_void_html_tag(const std::string& tag) {
+    return tag == "area" || tag == "base" || tag == "br" || tag == "col" || tag == "embed" ||
+           tag == "hr" || tag == "img" || tag == "input" || tag == "link" || tag == "meta" ||
+           tag == "param" || tag == "source" || tag == "track" || tag == "wbr";
 }
 
 void render_html_into_mini(MiniView* mv, const std::string& base_url, const std::string& raw_html,
@@ -179,9 +242,13 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
     out_title.clear();
     out_snippet.clear();
 
-    bool in_head = false, in_title = false, title_done = false, in_skip = false;
-    std::string skip_tag;
+    MiniCssSheet css_sheet;
+    bool in_head = false, in_title = false, title_done = false, in_skip = false, in_style = false;
+    std::string skip_tag, style_buf;
     int skip_depth = 0;
+
+    std::string hidden_tag;
+    int hidden_depth = 0;
 
     bool in_pre = false, in_quote = false;
     int heading_level = 0, bold_depth = 0, italic_depth = 0, code_depth = 0, img_count = 0;
@@ -196,6 +263,14 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
     std::vector<std::vector<TableCell>> table_rows;
     bool in_cell = false, cell_is_header = false;
     std::string cell_text, cell_href;
+
+    int flex_depth = 0;
+    std::string flex_root_tag, flex_child_tag;
+    int flex_child_depth = 0;
+    bool flex_in_heading = false;
+    std::vector<FlexCardItem> flex_items;
+    FlexCardItem cur_card;
+
     int trailing_newlines = 2;
 
     auto active_style_tag = [&]() -> std::string {
@@ -210,10 +285,8 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
     };
 
     auto ensure_link_space = [&]() {
-        if (!active_href.empty() && !link_buf.empty() &&
-            !std::isspace(static_cast<unsigned char>(link_buf.back()))) {
+        if (!active_href.empty() && !link_buf.empty() && !std::isspace(static_cast<unsigned char>(link_buf.back())))
             link_buf.push_back(' ');
-        }
     };
 
     auto flush_text = [&]() {
@@ -224,19 +297,26 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
         if (in_option) { option_label += decoded; return; }
         if (in_textarea) { textarea_buf += decoded; return; }
         if (in_button) { button_label += decoded; return; }
+        if (flex_depth > 0) {
+            std::string clean = trim(decoded);
+            if (!clean.empty() && flex_child_depth > 0) {
+                if (flex_in_heading && cur_card.title.empty()) cur_card.title = clean;
+                else {
+                    if (!cur_card.body.empty()) cur_card.body.push_back(' ');
+                    cur_card.body += clean;
+                }
+            }
+            return;
+        }
         if (table_depth > 0 && in_cell) { cell_text += decoded; return; }
         if (table_depth > 0) return;
 
         if (!in_pre) {
-            std::string collapsed;
-            collapsed.reserve(decoded.size());
-            bool prev_sp = active_href.empty()
-                ? (trailing_newlines > 0)
-                : (!link_buf.empty() && std::isspace(static_cast<unsigned char>(link_buf.back())));
+            std::string collapsed; collapsed.reserve(decoded.size());
+            bool prev_sp = active_href.empty() ? (trailing_newlines > 0) : (!link_buf.empty() && std::isspace(static_cast<unsigned char>(link_buf.back())));
             for (char c : decoded) {
-                if (std::isspace(static_cast<unsigned char>(c))) {
-                    if (!prev_sp) { collapsed.push_back(' '); prev_sp = true; }
-                } else { collapsed.push_back(c); prev_sp = false; }
+                if (std::isspace(static_cast<unsigned char>(c))) { if (!prev_sp) { collapsed.push_back(' '); prev_sp = true; } }
+                else { collapsed.push_back(c); prev_sp = false; }
             }
             decoded = collapsed;
         }
@@ -245,11 +325,7 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
 
         if (out_snippet.size() < 260 && heading_level == 0) {
             std::string clean = trim(decoded);
-            if (!clean.empty()) {
-                if (!out_snippet.empty()) out_snippet.push_back(' ');
-                out_snippet += clean;
-                if (out_snippet.size() > 260) out_snippet.resize(260);
-            }
+            if (!clean.empty()) { if (!out_snippet.empty()) out_snippet.push_back(' '); out_snippet += clean; if (out_snippet.size() > 260) out_snippet.resize(260); }
         }
         mini_append_inline_styled(mv, decoded, active_style_tag(), active_style);
         trailing_newlines = (!decoded.empty() && decoded.back() == '\n') ? 1 : 0;
@@ -258,13 +334,13 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
     auto flush_link = [&]() {
         if (active_href.empty()) return;
         std::string lbl = trim(link_buf);
-        if (!lbl.empty() && table_depth == 0) { mini_append_link(mv, lbl, active_href); trailing_newlines = 0; }
+        if (!lbl.empty() && table_depth == 0 && flex_depth == 0) { mini_append_link(mv, lbl, active_href); trailing_newlines = 0; }
         active_href.clear(); link_buf.clear();
     };
 
     auto ensure_newlines = [&](int count) {
         flush_text();
-        if (table_depth > 0) return;
+        if (table_depth > 0 || flex_depth > 0) return;
         if (!active_href.empty()) { ensure_link_space(); return; }
         while (trailing_newlines < count) { mini_append_text(mv, "\n"); trailing_newlines++; }
     };
@@ -274,8 +350,9 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
         if (html[i] != '<') {
             size_t next = html.find('<', i);
             if (next == std::string::npos) next = html.size();
-            if (in_title && !title_done && !in_skip) out_title += html.substr(i, next - i);
-            else if (!in_head && !in_skip) pending_text += html.substr(i, next - i);
+            if (in_style) style_buf += html.substr(i, next - i);
+            else if (in_title && !title_done && !in_skip) out_title += html.substr(i, next - i);
+            else if (!in_head && !in_skip && hidden_depth == 0) pending_text += html.substr(i, next - i);
             i = next; continue;
         }
         if (html.compare(i, 4, "<!--") == 0) {
@@ -297,12 +374,19 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
         if (tag_body.empty() || tag_body[0] == '!') continue;
 
         bool closing = (tag_body[0] == '/');
-        bool self_closing = (!closing && tag_body.back() == '/');
         size_t ns = closing ? 1 : 0;
         while (ns < tag_body.size() && std::isspace(static_cast<unsigned char>(tag_body[ns]))) ns++;
         size_t ne = ns;
         while (ne < tag_body.size() && (std::isalnum(static_cast<unsigned char>(tag_body[ne])) || tag_body[ne] == '-')) ne++;
         std::string tag = to_lower(tag_body.substr(ns, ne - ns));
+        bool self_closing = (!closing && (tag_body.back() == '/' || is_void_html_tag(tag)));
+
+        if (tag == "style") {
+            if (!closing && !self_closing) { flush_text(); in_style = true; style_buf.clear(); }
+            else if (closing && in_style) { in_style = false; parse_css_stylesheet(style_buf, css_sheet); style_buf.clear(); }
+            continue;
+        }
+        if (in_style) continue;
 
         if (tag == "head") {
             if (!closing && !self_closing) { flush_text(); in_head = true; }
@@ -327,23 +411,69 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
         }
         if (in_head) continue;
 
+        if (hidden_depth > 0) {
+            if (tag == hidden_tag && !self_closing) {
+                if (!closing) hidden_depth++;
+                else if (--hidden_depth <= 0) hidden_tag.clear();
+            }
+            continue;
+        }
+
+        MiniStyleProps computed;
+        if (!closing) {
+            computed = compute_element_style(css_sheet, tag, get_tag_attr(tag_body, "id"),
+                                             get_tag_attr(tag_body, "class"), get_tag_attr(tag_body, "style"));
+            if ((computed.hidden || has_bool_attr(tag_body, "hidden")) && !self_closing) {
+                flush_text(); hidden_tag = tag; hidden_depth = 1; continue;
+            }
+        }
+
+        // Flex / Grid container handling
+        if (flex_depth > 0) {
+            flush_text();
+            if (!closing && !self_closing) {
+                if (tag == flex_root_tag) flex_depth++;
+                if (flex_child_depth == 0) {
+                    flex_child_tag = tag; flex_child_depth = 1; cur_card = FlexCardItem{}; cur_card.bg_color = computed.bg_color;
+                    if (tag == "a") cur_card.href = resolve_url(base_url, get_tag_attr(tag_body, "href"));
+                } else if (tag == flex_child_tag) {
+                    flex_child_depth++;
+                }
+                if (tag == "h1" || tag == "h2" || tag == "h3" || tag == "h4" || tag == "strong" || tag == "b") flex_in_heading = true;
+                if (tag == "a" && cur_card.href.empty()) cur_card.href = resolve_url(base_url, get_tag_attr(tag_body, "href"));
+            } else if (closing) {
+                if (tag == "h1" || tag == "h2" || tag == "h3" || tag == "h4" || tag == "strong" || tag == "b") flex_in_heading = false;
+                if (flex_child_depth > 0 && tag == flex_child_tag && --flex_child_depth == 0) {
+                    if (!cur_card.title.empty() || !cur_card.body.empty()) flex_items.push_back(std::move(cur_card));
+                    cur_card = FlexCardItem{}; flex_child_tag.clear();
+                }
+                if (tag == flex_root_tag && --flex_depth == 0) {
+                    insert_flex_grid_widget(mv, flex_items); flex_items.clear(); flex_root_tag.clear(); trailing_newlines = 1;
+                }
+            }
+            continue;
+        }
+        if (!closing && !self_closing && computed.is_flex_or_grid && !computed.flex_column &&
+            table_depth == 0 && !cur_form && (tag == "div" || tag == "section" || tag == "nav" || tag == "ul")) {
+            flush_link(); ensure_newlines(1);
+            flex_depth = 1; flex_root_tag = tag; flex_child_depth = 0; flex_items.clear();
+            continue;
+        }
+
         if (tag == "form") {
             flush_link();
             if (!closing) {
-                ensure_newlines(1);
-                cur_form = new MiniFormState();
+                ensure_newlines(1); cur_form = new MiniFormState();
                 std::string act = resolve_url(base_url, get_tag_attr(tag_body, "action"));
                 cur_form->action = act.empty() ? base_url : act;
-                std::string m = to_lower(trim(get_tag_attr(tag_body, "method")));
-                cur_form->method = (m == "post") ? "POST" : "GET";
+                cur_form->method = (to_lower(trim(get_tag_attr(tag_body, "method"))) == "post") ? "POST" : "GET";
                 mv->forms.push_back(cur_form);
             } else { cur_form = nullptr; ensure_newlines(1); }
             continue;
         }
         if (tag == "input" && !closing && cur_form && table_depth == 0) {
             flush_text();
-            std::string type = to_lower(trim(get_tag_attr(tag_body, "type")));
-            if (type.empty()) type = "text";
+            std::string type = to_lower(trim(get_tag_attr(tag_body, "type"))); if (type.empty()) type = "text";
             std::string name = get_tag_attr(tag_body, "name"), val = get_tag_attr(tag_body, "value"), ph = get_tag_attr(tag_body, "placeholder");
             if (type == "hidden") cur_form->fields.push_back({name, val, "hidden", nullptr});
             else if (type == "submit" || type == "button") {
@@ -388,18 +518,14 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
             if (!closing && active_select) { in_option = true; option_val = get_tag_attr(tag_body, "value"); option_label.clear(); }
             else if (closing && in_option) {
                 in_option = false;
-                if (active_select) {
-                    std::string lbl = trim(option_label);
-                    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(active_select), (lbl.empty() ? option_val : lbl).c_str());
-                }
+                if (active_select) { std::string lbl = trim(option_label); gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(active_select), (lbl.empty() ? option_val : lbl).c_str()); }
             }
             continue;
         }
         if (tag == "textarea" && cur_form && table_depth == 0) {
             if (!closing) { in_textarea = true; textarea_name = get_tag_attr(tag_body, "name"); textarea_buf.clear(); }
             else if (in_textarea) {
-                in_textarea = false;
-                GtkWidget* tv = gtk_text_view_new(); gtk_widget_set_size_request(tv, 320, 72);
+                in_textarea = false; GtkWidget* tv = gtk_text_view_new(); gtk_widget_set_size_request(tv, 320, 72);
                 gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv)), textarea_buf.c_str(), -1);
                 insert_widget_at_end(mv, tv); mini_append_text(mv, "\n");
                 cur_form->fields.push_back({textarea_name, "", "textarea", tv});
@@ -423,34 +549,26 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
         if (tag == "table") {
             flush_link();
             if (!closing && !self_closing) { if (table_depth == 0) { ensure_newlines(1); table_rows.clear(); } table_depth++; }
-            else if (closing && table_depth > 0 && --table_depth == 0) {
-                insert_table_widget(mv, table_rows); table_rows.clear(); trailing_newlines = 1;
-            }
+            else if (closing && table_depth > 0 && --table_depth == 0) { insert_table_widget(mv, table_rows); table_rows.clear(); trailing_newlines = 1; }
             continue;
         }
         if (table_depth == 1 && tag == "tr") { if (!closing) table_rows.emplace_back(); continue; }
         if (table_depth == 1 && (tag == "td" || tag == "th")) {
-            if (!closing) {
-                if (table_rows.empty()) table_rows.emplace_back();
-                in_cell = true; cell_is_header = (tag == "th"); cell_text.clear(); cell_href.clear();
-            } else if (in_cell) {
-                flush_text(); in_cell = false;
-                if (!table_rows.empty()) table_rows.back().push_back({cell_text, cell_href, cell_is_header});
-            }
+            if (!closing) { if (table_rows.empty()) table_rows.emplace_back(); in_cell = true; cell_is_header = (tag == "th"); cell_text.clear(); cell_href.clear(); }
+            else if (in_cell) { flush_text(); in_cell = false; if (!table_rows.empty()) table_rows.back().push_back({cell_text, cell_href, cell_is_header}); }
             continue;
         }
 
         if (tag == "img" && !closing && table_depth == 0) {
-            flush_text();
-            std::string src = resolve_url(base_url, get_tag_attr(tag_body, "src"));
+            flush_text(); std::string src = resolve_url(base_url, get_tag_attr(tag_body, "src"));
             std::string alt = trim(get_tag_attr(tag_body, "alt"));
             ensure_newlines(1); append_inline_image(mv, src, alt, img_count); ensure_newlines(1);
             continue;
         }
 
         if (!closing && !self_closing) {
-            std::string st = get_tag_attr(tag_body, "style");
-            if (!st.empty()) active_style = st;
+            std::string icss = props_to_inline_css(computed);
+            if (!icss.empty()) active_style = icss;
         } else if (closing && (tag == "span" || tag == "p" || tag == "div" || tag == "b" || tag == "strong" || tag == "em" || tag == "i")) {
             flush_text(); active_style.clear();
         }
@@ -460,27 +578,17 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
             flush_link();
             if (!closing) { ensure_newlines(2); heading_level = tag[1] - '0'; }
             else { flush_text(); heading_level = 0; active_style.clear(); ensure_newlines(1); }
-        } else if (tag == "br") {
-            flush_text();
-            if (!active_href.empty()) ensure_link_space();
-            else if (table_depth == 0) { mini_append_text(mv, "\n"); trailing_newlines++; }
-        } else if (tag == "hr") {
-            flush_link(); ensure_newlines(1); mini_append_text(mv, "────────────────────────────────────────\n", "muted"); trailing_newlines = 1;
-        } else if (tag == "p" || tag == "div" || tag == "section" || tag == "article" ||
-                   tag == "header" || tag == "footer" || tag == "main") {
+        } else if (tag == "br") { flush_text(); if (!active_href.empty()) ensure_link_space(); else if (table_depth == 0) { mini_append_text(mv, "\n"); trailing_newlines++; } }
+        else if (tag == "hr") { flush_link(); ensure_newlines(1); mini_append_text(mv, "────────────────────────────────────────\n", "muted"); trailing_newlines = 1; }
+        else if (tag == "p" || tag == "div" || tag == "section" || tag == "article" || tag == "header" || tag == "footer" || tag == "main") {
             if (!active_href.empty()) { flush_text(); ensure_link_space(); continue; }
             ensure_newlines((tag == "p" || tag == "article" || tag == "section") ? 2 : 1);
         } else if (tag == "small" || tag == "span") { flush_text(); if (!active_href.empty()) ensure_link_space(); }
-        else if (tag == "li") {
-            flush_link();
-            if (!closing && table_depth == 0) { ensure_newlines(1); mini_append_text(mv, "  • "); trailing_newlines = 0; }
-        } else if (tag == "pre") { flush_link(); ensure_newlines(1); in_pre = !closing; }
+        else if (tag == "li") { flush_link(); if (!closing && table_depth == 0) { ensure_newlines(1); mini_append_text(mv, "  • "); trailing_newlines = 0; } }
+        else if (tag == "pre") { flush_link(); ensure_newlines(1); in_pre = !closing; }
         else if (tag == "blockquote") { flush_link(); ensure_newlines(1); in_quote = !closing; }
-        else if (tag == "b" || tag == "strong") {
-            flush_text();
-            if (!active_href.empty()) ensure_link_space();
-            else bold_depth = std::max(0, bold_depth + (closing ? -1 : 1));
-        } else if (tag == "i" || tag == "em") { flush_text(); italic_depth = std::max(0, italic_depth + (closing ? -1 : 1)); }
+        else if (tag == "b" || tag == "strong") { flush_text(); if (!active_href.empty()) ensure_link_space(); else bold_depth = std::max(0, bold_depth + (closing ? -1 : 1)); }
+        else if (tag == "i" || tag == "em") { flush_text(); italic_depth = std::max(0, italic_depth + (closing ? -1 : 1)); }
         else if (tag == "code") { flush_text(); code_depth = std::max(0, code_depth + (closing ? -1 : 1)); }
         else if (tag == "a") {
             flush_text();
@@ -493,6 +601,7 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
     }
 
     flush_link(); flush_text();
+    if (flex_depth > 0 && !flex_items.empty()) insert_flex_grid_widget(mv, flex_items);
     if (table_depth > 0 && !table_rows.empty()) insert_table_widget(mv, table_rows);
     out_title = trim(html_unescape(out_title));
     if (out_title.empty()) out_title = base_url;

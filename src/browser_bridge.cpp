@@ -415,6 +415,26 @@ void on_mybrowser_scheme(WebKitURISchemeRequest* request, gpointer user_data) {
     g_object_unref(stream);
 }
 
+void on_ext_script_message(WebKitUserContentManager*, WebKitJavascriptResult* js_result, gpointer user_data) {
+    auto* slot = static_cast<TabSlot*>(user_data);
+    if (!slot || !slot->app || !slot->web_view) return;
+    const gchar* cur = webkit_web_view_get_uri(slot->web_view);
+    if (!cur || (!starts_with(cur, "http://") && !starts_with(cur, "https://"))) return;
+    JSCValue* value = webkit_javascript_result_get_js_value(js_result);
+    if (!value || !jsc_value_is_string(value)) return;
+    gchar* raw = jsc_value_to_string(value);
+    if (!raw) return;
+    auto p = parse_kv_payload(raw); g_free(raw);
+    std::string a = p["a"];
+    if (a == "open" && (starts_with(p["u"], "http://") || starts_with(p["u"], "https://"))) {
+        create_tab(slot->app, p["u"], nullptr, slot->incognito);
+    } else if (!slot->incognito && a == "set") {
+        ext_storage_set(slot->app->db, p["e"], p["k"], p["v"]);
+    } else if (!slot->incognito && a == "rm") {
+        ext_storage_remove(slot->app->db, p["e"], p["k"]);
+    }
+}
+
 void on_script_message(WebKitUserContentManager*, WebKitJavascriptResult* js_result, gpointer user_data) {
     auto* slot = static_cast<TabSlot*>(user_data);
     if (!slot || !slot->app || !slot->web_view) return;

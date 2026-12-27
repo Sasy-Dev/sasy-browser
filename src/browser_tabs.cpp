@@ -629,12 +629,14 @@ void wake_tab(TabSlot* slot, WebKitWebView* related_view) {
     else {
         ucm = webkit_user_content_manager_new();
         webkit_user_content_manager_register_script_message_handler(ucm, "sasy");
+        webkit_user_content_manager_register_script_message_handler(ucm, "sasyext");
         apply_ucm_policies(app, ucm);
         w = GTK_WIDGET(g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", ctx, "user-content-manager", ucm, nullptr));
     }
 
     slot->web_view = WEBKIT_WEB_VIEW(w); slot->sleeping = false;
     if (ucm) { g_signal_connect(ucm, "script-message-received::sasy", G_CALLBACK(on_script_message), slot); g_object_unref(ucm); }
+        g_signal_connect(ucm, "script-message-received::sasyext", G_CALLBACK(on_ext_script_message), slot);
     apply_webview_background(app, slot->web_view);
     apply_domain_zoom(app, slot, target);
 

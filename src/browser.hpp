@@ -75,6 +75,7 @@ struct BrowserApp {
     std::string last_ai_error;
     std::string last_page_text;
     std::string last_backup_msg;
+    std::string last_easylist_msg;
     bool last_ai_cached = false;
     bool ai_loading = false;
     int zoom_pct = 100;
@@ -103,6 +104,7 @@ void delete_domain_cookies(BrowserApp* app, const std::string& domain, std::func
 void index_loaded_page(BrowserApp* app, WebKitWebView* view);
 void on_mybrowser_scheme(WebKitURISchemeRequest* request, gpointer user_data);
 void on_script_message(WebKitUserContentManager* ucm, WebKitJavascriptResult* js_result, gpointer user_data);
+void on_ext_script_message(WebKitUserContentManager* ucm, WebKitJavascriptResult* js_result, gpointer user_data);
 bool render_mini_internal_page(BrowserApp* app, MiniView* mv, const std::string& uri);
 void ask_ai_with_current_page(BrowserApp* app, const std::string& prompt, bool include_page);
 

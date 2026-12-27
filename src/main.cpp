@@ -20,6 +20,7 @@ int main(int argc, char* argv[]) {
     init_password_store(app.db);
     init_site_prefs(app.db);
     init_local_ai(app.db);
+    init_ext_storage(app.db);
     init_download_manager(app.downloads, app.db, [&app](int) {
         update_dl_button(&app);
     });
