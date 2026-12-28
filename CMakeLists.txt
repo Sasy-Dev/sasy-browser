@@ -62,6 +62,7 @@ include(GNUInstallDirs)
 install(TARGETS sasy-browser RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES data/sasy-browser.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES data/sasy-browser.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES data/io.github.sasydev.SasyBrowser.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 
 set(CPACK_PACKAGE_NAME "sasy-browser")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")

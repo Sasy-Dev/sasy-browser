@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.sasydev.SasyBrowser</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>Sasy-Browser</name>
+  <summary>Lightweight dual-engine web browser for Linux</summary>
+
+  <description>
+    <p>
+      Sasy-Browser is a lightweight, privacy-focused desktop web browser for Linux
+      written in C++17 using GTK3, WebKit2GTK 4.1, libsoup-3.0, SQLite3, and OpenSSL.
+    </p>
+    <ul>
+      <li>Dual-Engine architecture: fast no-JS MiniEngine reader plus lazy WebKit2GTK on demand</li>
+      <li>True WebKit process teardown and automatic Tab Sleeping to save RAM</li>
+      <li>AES-256-GCM encrypted password manager with autofill and multi-profile picker</li>
+      <li>SQLite3 WAL persistence for bookmarks, history, search index, and site zoom</li>
+      <li>Download manager with Pause/Resume (HTTP Range) and desktop notifications</li>
+      <li>Native EasyList adblock importer, Userscripts/UserStyles, and Incognito mode</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">io.github.sasydev.SasyBrowser.desktop</launchable>
+
+  <developer id="io.github.sasydev">
+    <name>Sasy-Dev</name>
+  </developer>
+
+  <url type="homepage">https://github.com/Sasy-Dev/sasy-browser</url>
+  <url type="bugtracker">https://github.com/Sasy-Dev/sasy-browser/issues</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Full WebKit Engine (Web mode)</caption>
+      <image>https://raw.githubusercontent.com/Sasy-Dev/sasy-browser/main/data/screenshot1.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Low-RAM Reader Engine (Mini mode)</caption>
+      <image>https://raw.githubusercontent.com/Sasy-Dev/sasy-browser/main/data/screenshot2.png</image>
+    </screenshot>
+  </screenshots>
+
+  <releases>
+    <release version="1.2.0" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Switched project license to GPL-3.0-or-later</li>
+          <li>Added reproducible memory benchmark script (tools/benchmark.sh)</li>
+          <li>Added Reader-First complexity badge and interactive password save/profile prompts</li>
+          <li>Added third-party cookie blocking, crash recovery, and new Home logo</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
+
+  <content_rating type="oars-1.1" />
+</component>
