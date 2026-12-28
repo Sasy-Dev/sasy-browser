@@ -198,3 +198,23 @@ bool delete_login(AppDatabase& db, const std::string& origin, const std::string&
 }
 
 void clear_all_logins(AppDatabase& db) { db_exec(db, "DELETE FROM logins;"); }
+
+std::vector<LoginCredential> get_logins_for_origin(AppDatabase& db, const std::string& master_key, const std::string& origin) {
+    std::vector<LoginCredential> list;
+    if (!db.handle || origin.empty()) return list;
+    sqlite3_stmt* stmt = nullptr;
+    const char* sql = "SELECT username, password_enc, updated_at FROM logins WHERE origin=? ORDER BY updated_at DESC;";
+    if (sqlite3_prepare_v2(db.handle, sql, -1, &stmt, nullptr) != SQLITE_OK) return list;
+    sqlite3_bind_text(stmt, 1, origin.c_str(), -1, SQLITE_TRANSIENT);
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        std::string user = db_col_text(stmt, 0);
+        std::string enc = db_col_text(stmt, 1);
+        gint64 ts = sqlite3_column_int64(stmt, 2);
+        std::string pass;
+        if (decrypt_aes_gcm(enc, master_key, pass)) {
+            list.emplace_back(origin, user, pass, static_cast<int64_t>(ts));
+        }
+    }
+    sqlite3_finalize(stmt);
+    return list;
+}

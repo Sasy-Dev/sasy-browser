@@ -243,6 +243,10 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
     out_snippet.clear();
 
     MiniCssSheet css_sheet;
+    // Reader-First Heuristic Complexity Evaluator
+    size_t script_bytes = 0;
+    int complex_tags_count = 0;
+    size_t total_bytes = html.size();
     bool in_head = false, in_title = false, title_done = false, in_skip = false, in_style = false;
     std::string skip_tag, style_buf;
     int skip_depth = 0;
@@ -381,6 +385,7 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
         std::string tag = to_lower(tag_body.substr(ns, ne - ns));
         bool self_closing = (!closing && (tag_body.back() == '/' || is_void_html_tag(tag)));
 
+        if (!closing && (tag == "canvas" || tag == "video" || tag == "iframe" || tag == "embed")) complex_tags_count++;
         if (tag == "style") {
             if (!closing && !self_closing) { flush_text(); in_style = true; style_buf.clear(); }
             else if (closing && in_style) { in_style = false; parse_css_stylesheet(style_buf, css_sheet); style_buf.clear(); }
@@ -607,6 +612,19 @@ void render_html_into_mini(MiniView* mv, const std::string& base_url, const std:
     if (out_title.empty()) out_title = base_url;
 
     GtkTextIter start; gtk_text_buffer_get_start_iter(mv->buffer, &start);
+    // Calculate Complexity Score (0 - 100%)
+    int complexity_pct = 0;
+    if (total_bytes > 0) {
+        int script_ratio = static_cast<int>((script_bytes * 100) / total_bytes);
+        bool low_text = (out_snippet.size() < 60 && total_bytes > 15000);
+        complexity_pct = std::min(100, script_ratio + (complex_tags_count * 8) + (low_text ? 40 : 0));
+    }
+    if (complexity_pct >= 40 && !mv->incognito && starts_with(base_url, "http")) {
+        std::string badge = "⚡ Complex page layout detected (" + std::to_string(complexity_pct) + "% complexity).\n";
+        gtk_text_buffer_insert_with_tags_by_name(mv->buffer, &start, badge.c_str(), static_cast<gint>(badge.size()), "muted", nullptr);
+        mini_append_link(mv, "[ Switch to WebKit for full layout & JS ]", "mybrowser://action/open-webkit");
+        mini_append_text(mv, "\n\n");
+    }
     std::string hdr = std::string(mv->incognito ? "[MiniEngine Incognito]  " : "[MiniEngine]  ") +
                       base_url + "   (zoom: " + std::to_string(mv->zoom_pct) + "%)\n\n";
     gtk_text_buffer_insert_with_tags_by_name(mv->buffer, &start, hdr.c_str(), static_cast<gint>(hdr.size()), "muted", nullptr);

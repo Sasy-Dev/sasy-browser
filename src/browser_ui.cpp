@@ -139,6 +139,113 @@ static gboolean on_key_press(GtkWidget*, GdkEventKey* ev, gpointer d) {
     return FALSE;
 }
 
+struct ProfilePickData {
+    BrowserApp* app = nullptr;
+    LoginCredential cred;
+};
+
+static void on_save_login_clicked(GtkButton*, gpointer d) {
+    auto* a = static_cast<BrowserApp*>(d);
+    std::string m = a->config.pin_hash.empty() ? "default_master_key" : a->config.pin_hash;
+    save_login(a->db, m, a->pending_save_origin, a->pending_save_user, a->pending_save_pass);
+    hide_login_prompt(a);
+    if (WebKitWebView* v = get_current_webview(a)) show_js_toast(v, "Password saved securely!");
+}
+
+static void on_hide_login_clicked(GtkButton*, gpointer d) {
+    hide_login_prompt(static_cast<BrowserApp*>(d));
+}
+
+static void on_profile_picked(GtkButton*, gpointer d) {
+    auto* p = static_cast<ProfilePickData*>(d);
+    BrowserApp* a = p->app;
+    std::string u = p->cred.username;
+    std::string pass = p->cred.password;
+    delete p;
+
+    if (WebKitWebView* v = get_current_webview(a)) {
+        std::string js = "(function(){var u=\"" + json_escape(u) + "\",p=\"" + json_escape(pass) + "\";"
+            "var pws=document.querySelectorAll('input[type=\"password\"]');pws.forEach(function(x){x.value=p;x.dispatchEvent(new Event('input',{bubbles:true}));});"
+            "var us=document.querySelectorAll('input[type=\"email\"],input[name*=\"user\" i],input[name*=\"mail\" i],input[name*=\"login\" i],input[autocomplete=\"username\"]');"
+            "if(us.length){us[0].value=u;us[0].dispatchEvent(new Event('input',{bubbles:true}));}})();";
+        webkit_web_view_evaluate_javascript(v, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+    }
+    hide_login_prompt(a);
+}
+
+void hide_login_prompt(BrowserApp* app) {
+    if (!app || !app->login_bar) return;
+    gtk_widget_hide(app->login_bar);
+    app->pending_save_origin.clear();
+    app->pending_save_user.clear();
+    app->pending_save_pass.clear();
+}
+
+void show_save_login_prompt(BrowserApp* app, const std::string& origin, const std::string& user, const std::string& pass) {
+    if (!app || !app->login_bar) return;
+    app->pending_save_origin = origin;
+    app->pending_save_user = user;
+    app->pending_save_pass = pass;
+
+    std::string text = "Save password for " + origin + "? (Username: " + user + ")";
+    gtk_label_set_text(GTK_LABEL(app->login_label), text.c_str());
+
+    GList* children = gtk_container_get_children(GTK_CONTAINER(app->login_box_actions));
+    for (GList* l = children; l != nullptr; l = l->next) {
+        gtk_widget_destroy(GTK_WIDGET(l->data));
+    }
+    g_list_free(children);
+
+    GtkWidget* save_btn = gtk_button_new_with_label("Save");
+    gtk_style_context_add_class(gtk_widget_get_style_context(save_btn), "accent-btn");
+    g_signal_connect(save_btn, "clicked", G_CALLBACK(on_save_login_clicked), app);
+
+    GtkWidget* never_btn = gtk_button_new_with_label("Never for this site");
+    gtk_button_set_relief(GTK_BUTTON(never_btn), GTK_RELIEF_NONE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(never_btn), "icon-btn");
+    g_signal_connect(never_btn, "clicked", G_CALLBACK(on_hide_login_clicked), app);
+
+    GtkWidget* close_btn = gtk_button_new_with_label("✕");
+    gtk_button_set_relief(GTK_BUTTON(close_btn), GTK_RELIEF_NONE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(close_btn), "icon-btn");
+    g_signal_connect(close_btn, "clicked", G_CALLBACK(on_hide_login_clicked), app);
+
+    gtk_box_pack_start(GTK_BOX(app->login_box_actions), save_btn, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(app->login_box_actions), never_btn, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(app->login_box_actions), close_btn, FALSE, FALSE, 0);
+    gtk_widget_show_all(app->login_bar);
+}
+
+void show_choose_profile_prompt(BrowserApp* app, const std::string& origin, const std::vector<LoginCredential>& logins) {
+    if (!app || !app->login_bar || logins.empty()) return;
+
+    std::string text = "Choose account for " + origin + ":";
+    gtk_label_set_text(GTK_LABEL(app->login_label), text.c_str());
+
+    GList* children = gtk_container_get_children(GTK_CONTAINER(app->login_box_actions));
+    for (GList* l = children; l != nullptr; l = l->next) {
+        gtk_widget_destroy(GTK_WIDGET(l->data));
+    }
+    g_list_free(children);
+
+    for (const auto& log : logins) {
+        GtkWidget* user_btn = gtk_button_new_with_label(log.username.c_str());
+        gtk_style_context_add_class(gtk_widget_get_style_context(user_btn), "accent-btn");
+
+        auto* pdata = new ProfilePickData{app, log};
+        g_signal_connect(user_btn, "clicked", G_CALLBACK(on_profile_picked), pdata);
+
+        gtk_box_pack_start(GTK_BOX(app->login_box_actions), user_btn, FALSE, FALSE, 0);
+    }
+
+    GtkWidget* close_btn = gtk_button_new_with_label("✕");
+    gtk_button_set_relief(GTK_BUTTON(close_btn), GTK_RELIEF_NONE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(close_btn), "icon-btn");
+    g_signal_connect(close_btn, "clicked", G_CALLBACK(on_hide_login_clicked), app);
+
+    gtk_box_pack_start(GTK_BOX(app->login_box_actions), close_btn, FALSE, FALSE, 0);
+    gtk_widget_show_all(app->login_bar);
+}
 void build_browser_window(BrowserApp* app) {
     app->css_provider = gtk_css_provider_new();
     gtk_style_context_add_provider_for_screen(
@@ -227,6 +334,15 @@ void build_browser_window(BrowserApp* app) {
     gtk_box_pack_start(GTK_BOX(root), toolbar, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(root), app->progress_bar, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(root), app->find_bar, FALSE, FALSE, 0);
+    // Login / Multi-profile bar
+    app->login_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_style_context_add_class(gtk_widget_get_style_context(app->login_bar), "find-bar");
+    gtk_widget_set_no_show_all(app->login_bar, TRUE);
+    app->login_label = gtk_label_new("");
+    app->login_box_actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_box_pack_start(GTK_BOX(app->login_bar), app->login_label, FALSE, FALSE, 10);
+    gtk_box_pack_end(GTK_BOX(app->login_bar), app->login_box_actions, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(root), app->login_bar, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(root), app->notebook, TRUE, TRUE, 0);
 
     apply_gtk_theme(app);

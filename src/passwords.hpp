@@ -26,3 +26,4 @@ std::vector<LoginCredential> list_logins(AppDatabase& db, const std::string& mas
 bool delete_login(AppDatabase& db, const std::string& origin, const std::string& username);
 void clear_all_logins(AppDatabase& db);
 std::string get_origin_from_url(const std::string& url);
+std::vector<LoginCredential> get_logins_for_origin(AppDatabase& db, const std::string& master_key, const std::string& origin);

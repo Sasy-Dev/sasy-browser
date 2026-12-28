@@ -227,6 +227,24 @@ void inject_enabled_extensions(WebKitUserContentManager* ucm, AppDatabase& db) {
         "window.GM_addStyle=function(css){var s=document.createElement('style');s.textContent=css;(document.head||document.documentElement).appendChild(s);};\n"
         "window.GM_openInTab=function(u){window.__sasyPost('a=open&u='+encodeURIComponent(u));};\n";
     inject_script(ucm, shim.c_str(), true, all_web);
+    // Form submit listener for password capture & save prompt
+    std::string form_js =
+        "(function(){"
+        "if(window.__sasyFormIntercept)return;window.__sasyFormIntercept=true;"
+        "document.addEventListener('submit',function(e){"
+        "  var form=e.target;"
+        "  var pw=form.querySelector('input[type=\"password\"]');"
+        "  if(!pw||!pw.value)return;"
+        "  var uField=form.querySelector('input[type=\"email\"],input[name*=\"user\" i],input[name*=\"mail\" i],input[name*=\"login\" i],input[autocomplete=\"username\"]');"
+        "  var u=uField?uField.value:'';"
+        "  if(!u){var t=form.querySelector('input[type=\"text\"]');if(t)u=t.value;}"
+        "  if(u&&pw.value){"
+        "    var post='action=prompt_save_login&origin='+encodeURIComponent(location.origin)+'&u='+encodeURIComponent(u)+'&p='+encodeURIComponent(pw.value);"
+        "    try{window.webkit.messageHandlers.sasy.postMessage(post);}catch(err){}"
+        "  }"
+        "},true);"
+        "})();";
+    inject_script(ucm, form_js.c_str(), false, { "http://*/*", "https://*/*" });
 
     std::string dir = get_extensions_dir();
     for (const auto& ext : exts) {

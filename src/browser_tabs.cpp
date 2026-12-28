@@ -312,18 +312,25 @@ void play_current_in_mpv(BrowserApp* app) {
 static void autofill_webkit_page(BrowserApp* app, WebKitWebView* view) {
     const gchar* raw = webkit_web_view_get_uri(view);
     if (!raw || (!starts_with(raw, "http://") && !starts_with(raw, "https://"))) return;
-    std::string user, pass;
-    if (!get_login(app->db, get_master_key(app), get_origin_from_url(raw), user, pass)) return;
+    std::string origin = get_origin_from_url(raw);
+    std::string master = get_master_key(app);
+    auto logins = get_logins_for_origin(app->db, master, origin);
+    if (logins.empty()) return;
 
-    std::string js =
-        "(function(){var u=\"" + json_escape(user) + "\",p=\"" + json_escape(pass) + "\";"
-        "var pws=document.querySelectorAll('input[type=\"password\"]');if(!pws.length)return;"
-        "pws.forEach(function(x){if(!x.value){x.value=p;x.dispatchEvent(new Event('input',{bubbles:true}));}});"
-        "var us=document.querySelectorAll('input[type=\"email\"],input[name*=\"user\" i],input[name*=\"mail\" i],input[name*=\"login\" i],input[autocomplete=\"username\"]');"
-        "if(us.length&&!us[0].value){us[0].value=u;us[0].dispatchEvent(new Event('input',{bubbles:true}));}})();";
-    webkit_web_view_evaluate_javascript(view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+    if (logins.size() == 1) {
+        std::string user = logins[0].username, pass = logins[0].password;
+        std::string js =
+            "(function(){var u=\"" + json_escape(user) + "\",p=\"" + json_escape(pass) + "\";"
+            "var pws=document.querySelectorAll('input[type=\"password\"]');if(!pws.length)return;"
+            "pws.forEach(function(x){if(!x.value){x.value=p;x.dispatchEvent(new Event('input',{bubbles:true}));}});"
+            "var us=document.querySelectorAll('input[type=\"email\"],input[name*=\"user\" i],input[name*=\"mail\" i],input[name*=\"login\" i],input[autocomplete=\"username\"]');"
+            "if(us.length&&!us[0].value){us[0].value=u;us[0].dispatchEvent(new Event('input',{bubbles:true}));}})();";
+        webkit_web_view_evaluate_javascript(view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+    } else {
+        // Multiple logins found for this domain: ask user which account to load
+        show_choose_profile_prompt(app, origin, logins);
+    }
 }
-
 static gboolean on_load_failed(WebKitWebView* view, WebKitLoadEvent, gchar* failing_uri, GError* error, gpointer user_data) {
     auto* slot = static_cast<TabSlot*>(user_data);
     if (!slot || !slot->app || !error) return FALSE;
@@ -546,10 +553,10 @@ WebKitWebContext* ensure_web_context(BrowserApp* app, bool incognito) {
     else g_unsetenv("JSC_useJIT");
 
     WebKitMemoryPressureSettings* mps = webkit_memory_pressure_settings_new();
-    webkit_memory_pressure_settings_set_memory_limit(mps, 50);
-    webkit_memory_pressure_settings_set_conservative_threshold(mps, 0.50);
-    webkit_memory_pressure_settings_set_strict_threshold(mps, 0.80);
-    webkit_memory_pressure_settings_set_poll_interval(mps, 2.0);
+    webkit_memory_pressure_settings_set_memory_limit(mps, 120);
+    webkit_memory_pressure_settings_set_strict_threshold(mps, 0.85);
+    webkit_memory_pressure_settings_set_conservative_threshold(mps, 0.60);
+    webkit_memory_pressure_settings_set_poll_interval(mps, 5.0);
     webkit_memory_pressure_settings_set_kill_threshold(mps, 0.0);
     if (!incognito) webkit_website_data_manager_set_memory_pressure_settings(mps);
 
@@ -646,9 +653,9 @@ void wake_tab(TabSlot* slot, WebKitWebView* related_view) {
     webkit_settings_set_enable_webgl(st, FALSE);
     webkit_settings_set_enable_smooth_scrolling(st, FALSE);
     webkit_settings_set_enable_media_stream(st, FALSE);
-    webkit_settings_set_enable_webaudio(st, FALSE);
+    webkit_settings_set_enable_webaudio(st, TRUE);
     webkit_settings_set_enable_webrtc(st, FALSE);
-    webkit_settings_set_enable_encrypted_media(st, FALSE);
+    webkit_settings_set_enable_encrypted_media(st, TRUE);
     webkit_settings_set_hardware_acceleration_policy(st, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
 
     g_signal_connect(slot->web_view, "notify::uri", G_CALLBACK(on_uri_changed), slot);

@@ -398,6 +398,24 @@ void on_mybrowser_scheme(WebKitURISchemeRequest* request, gpointer user_data) {
     auto* app = static_cast<BrowserApp*>(user_data);
     const gchar* raw_uri = webkit_uri_scheme_request_get_uri(request);
     std::string uri = raw_uri ? raw_uri : "";
+    if (parse_internal_route(uri) == "logo.png" || parse_internal_route(uri) == "logo") {
+        std::string lp;
+        if (g_file_test("data/logo.png", G_FILE_TEST_EXISTS)) lp = "data/logo.png";
+        else if (g_file_test("data/logo.jpg", G_FILE_TEST_EXISTS)) lp = "data/logo.jpg";
+        else {
+            std::string hlp = std::string(g_get_home_dir()) + "/sasy-browser/data/logo.png";
+            if (g_file_test(hlp.c_str(), G_FILE_TEST_EXISTS)) lp = hlp;
+        }
+
+        gchar* img_data = nullptr;
+        gsize img_len = 0;
+        if (!lp.empty() && g_file_get_contents(lp.c_str(), &img_data, &img_len, nullptr)) {
+            GInputStream* stream = g_memory_input_stream_new_from_data(img_data, static_cast<gssize>(img_len), g_free);
+            webkit_uri_scheme_request_finish(request, stream, static_cast<gssize>(img_len), "image/png");
+            g_object_unref(stream);
+            return;
+        }
+    }
     if (parse_internal_route(uri) == "cookies") {
         std::string ch = render_cookies_html(app);
         GInputStream* cs = g_memory_input_stream_new_from_data(g_strdup(ch.c_str()), static_cast<gssize>(ch.size()), g_free);

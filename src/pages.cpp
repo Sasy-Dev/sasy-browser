@@ -119,29 +119,194 @@ function showToast(msg,isErr){var t=document.getElementById('toast');t.textConte
 }
 
 static std::string render_home_page(const BrowserConfig& c) {
+    (void)c;
     std::string body = R"HTML(
+<style>
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  /* Sfondo a gradiente continuo gemello identico a quello dell'immagine */
+  background: radial-gradient(circle at 50% 36%, #52b2dd 0%, #297da8 42%, #19608d 75%, #134e76 100%) no-repeat fixed center !important;
+  background-color: #1a6390 !important;
+  color: #ffffff !important;
+  overflow-x: hidden;
+}
+.home-stage {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 24px 40px;
+  box-sizing: border-box;
+}
+.home-logo-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 22px;
+}
+.home-logo-img {
+  width: min(340px, 80vw);
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  /* Maschera radiale soft: sfuma gli angoli dell'immagine a zero per eliminare ogni stacco */
+  -webkit-mask-image: radial-gradient(circle at center, black 55%, rgba(0,0,0,0.85) 75%, transparent 98%);
+  mask-image: radial-gradient(circle at center, black 55%, rgba(0,0,0,0.85) 75%, transparent 98%);
+  filter: drop-shadow(0 14px 34px rgba(10, 45, 70, 0.45));
+}
+.home-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 620px;
+  background: rgba(14, 58, 86, 0.65) !important;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(135, 220, 255, 0.38) !important;
+  border-radius: 999px;
+  padding: 8px 8px 8px 20px;
+  box-shadow: 0 12px 36px rgba(8, 38, 60, 0.4);
+  transition: all 0.2s ease;
+}
+.home-search:focus-within {
+  border-color: #8be0ff !important;
+  box-shadow: 0 0 0 3px rgba(139, 224, 255, 0.3), 0 14px 40px rgba(8, 38, 60, 0.55);
+}
+.home-search svg {
+  width: 20px;
+  height: 20px;
+  color: #8be0ff !important;
+  flex-shrink: 0;
+}
+.home-search input {
+  border: none !important;
+  background: transparent !important;
+  padding: 8px 0;
+  font-size: 15px;
+  color: #ffffff !important;
+  box-shadow: none !important;
+  flex: 1;
+}
+.home-search input::placeholder {
+  color: rgba(220, 245, 255, 0.7) !important;
+}
+.home-search button {
+  padding: 10px 24px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 999px;
+  border: none;
+  background: #4ec3f7 !important;
+  color: #082d42 !important;
+  box-shadow: 0 4px 14px rgba(78, 195, 247, 0.4);
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.home-search button:hover {
+  background: #81d4fa !important;
+  transform: scale(1.03);
+}
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(118px, 1fr));
+  gap: 14px;
+  width: 100%;
+  max-width: 490px;
+  margin-top: 26px;
+}
+.home-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-decoration: none;
+  color: #f0faff !important;
+  background: rgba(14, 58, 86, 0.55) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(135, 220, 255, 0.24) !important;
+  border-radius: 18px;
+  padding: 16px 12px;
+  box-shadow: 0 8px 26px rgba(8, 38, 60, 0.3);
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.home-btn:hover {
+  transform: translateY(-3px);
+  background: rgba(22, 85, 124, 0.82) !important;
+  border-color: #8be0ff !important;
+  box-shadow: 0 12px 30px rgba(8, 38, 60, 0.5);
+}
+.home-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(26, 96, 138, 0.5);
+  border: 1px solid rgba(135, 220, 255, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #7fe4ff;
+}
+.home-btn:hover .home-icon {
+  background: rgba(78, 195, 247, 0.35);
+  border-color: #7fe4ff;
+}
+.home-icon svg { width: 20px; height: 20px; }
+.home-btn span { font-size: 13px; font-weight: 600; letter-spacing: 0.1px; }
+
+@media (max-width: 480px) {
+  .home-grid { grid-template-columns: repeat(2, 1fr); }
+  .home-logo-img { width: 240px; }
+}
+</style>
 <div class="home-stage">
+  <div class="home-logo-wrap">
+    <img class="home-logo-img" src="sasy://logo.png" alt="Sasy-Browser">
+  </div>
+
   <form class="home-search" onsubmit="event.preventDefault();var q=document.getElementById('q').value.trim();if(q)send('navigate',{url:q});">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+    </svg>
     <input id="q" type="text" placeholder="Search the web or type a URL..." autofocus>
     <button type="submit">Search</button>
   </form>
+
   <div class="home-grid">
-    <a class="home-btn" href="sasy://search"><div class="home-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg></div><span>Search</span></a>
-    <a class="home-btn" href="sasy://bookmarks"><div class="home-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.7 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"></polygon></svg></div><span>Bookmarks</span></a>
-    <a class="home-btn" href="sasy://history"><div class="home-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15.5 14"></polyline></svg></div><span>History</span></a>
-    <a class="home-btn" href="sasy://downloads"><div class="home-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></div><span>Downloads</span></a>
-    <a class="home-btn" href="sasy://settings"><div class="home-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.66.08 1.24.51 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></div><span>Settings</span></a>
-    <a class="home-btn" href="sasy://account"><div class="home-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></div><span>Account</span>
+    <a class="home-btn" href="sasy://search">
+      <div class="home-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg></div>
+      <span>Search</span>
     </a>
-    <a class="home-btn" href="sasy://passwords">
-      <div class="home-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></div>
-      <span>Passwords</span></a>
+    <a class="home-btn" href="sasy://bookmarks">
+      <div class="home-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.7 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"></polygon></svg></div>
+      <span>Bookmarks</span>
+    </a>
+    <a class="home-btn" href="sasy://history">
+      <div class="home-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15.5 14"></polyline></svg></div>
+      <span>History</span>
+    </a>
+    <a class="home-btn" href="sasy://downloads">
+      <div class="home-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></div>
+      <span>Downloads</span>
+    </a>
+    <a class="home-btn" href="sasy://settings">
+      <div class="home-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.66.08 1.24.51 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></div>
+      <span>Settings</span>
+    </a>
+    <a class="home-btn" href="sasy://account">
+      <div class="home-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></div>
+      <span>Account</span>
+    </a>
   </div>
 </div>)HTML";
     return wrap_page(c, "New Tab", "home", body, "", true);
 }
-
 static std::string render_search_page(const BrowserConfig& c, const SearchIndex& idx,
                                       const LiveSearchViewState& live, const std::string& raw_uri) {
     std::string query = trim(extract_query_param(raw_uri, "q"));
