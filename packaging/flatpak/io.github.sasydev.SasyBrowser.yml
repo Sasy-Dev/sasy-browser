@@ -3,6 +3,7 @@ runtime: org.gnome.Platform
 runtime-version: '50'
 sdk: org.gnome.Sdk
 command: sasy-browser
+rename-desktop-file: sasy-browser.desktop
 
 finish-args:
   - --share=network
