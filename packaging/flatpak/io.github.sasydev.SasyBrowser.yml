@@ -1,6 +1,6 @@
 app-id: io.github.sasydev.SasyBrowser
 runtime: org.gnome.Platform
-runtime-version: '47'
+runtime-version: '50'
 sdk: org.gnome.Sdk
 command: sasy-browser
 
@@ -20,4 +20,10 @@ modules:
       - -DCMAKE_BUILD_TYPE=Release
     sources:
       - type: dir
-        path: .
+        path: ../..
+        skip:
+          - .git
+          - build
+          - .flatpak-builder
+          - flatpak_app
+          - repo
