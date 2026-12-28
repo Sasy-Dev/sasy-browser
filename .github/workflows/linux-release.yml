@@ -52,8 +52,7 @@ jobs:
   build-flatpak:
     runs-on: ubuntu-latest
     container:
-      # Sostituisci con il runtime/versione del tuo manifest (es. gnome-47, gnome-48, freedesktop-24.08, freedesktop-25.08)
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-48
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
       options: --privileged
     steps:
       - uses: actions/checkout@v4
