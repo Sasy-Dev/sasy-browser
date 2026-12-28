@@ -37,7 +37,7 @@ jobs:
           cpack -G "DEB;TGZ"
 
       - name: Build Flatpak Bundle
-        uses: flathub/flatpak-github-actions/flatpak-builder@v6
+        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: sasy-browser.flatpak
           manifest-path: packaging/flatpak/io.github.sasydev.SasyBrowser.yml
