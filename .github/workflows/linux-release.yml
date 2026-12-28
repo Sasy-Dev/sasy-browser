@@ -28,7 +28,11 @@ jobs:
 
       - name: Run unit tests
         run: |
-          clang++ -std=c++17 -Isrc src/utils.cpp src/json.cpp src/mini_css.cpp src/config.cpp src/db.cpp src/passwords.cpp src/blocker.cpp tests/test_suite.cpp -o run_tests $(pkg-config --cflags --libs glib-2.0 sqlite3 libcrypto)
+          clang++ -std=c++17 -Isrc \
+            src/utils.cpp src/json.cpp src/mini_css.cpp src/config.cpp \
+            src/db.cpp src/passwords.cpp src/blocker.cpp tests/test_suite.cpp \
+            -o run_tests \
+            $(pkg-config --cflags --libs glib-2.0 sqlite3 libcrypto gtk+-3.0 webkit2gtk-4.1)
           ./run_tests
 
       - name: Package .deb and .tar.gz
