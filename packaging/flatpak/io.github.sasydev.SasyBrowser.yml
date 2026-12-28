@@ -19,6 +19,5 @@ modules:
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
     sources:
-      - type: git
-        url: https://github.com/Sasy-Dev/sasy-browser.git
-        tag: v1.2.0
+      - type: dir
+        path: .
