@@ -1,3 +1,4 @@
+#include "db.hpp"
 #pragma once
 
 #include <webkit2/webkit2.h>
@@ -25,3 +26,6 @@ void import_easylist_from_url_async(ContentFilters& filters,
                                     const std::string& url,
                                     std::function<void(bool ok, const std::string& msg)> cb);
 void clear_custom_easylist(ContentFilters& filters);
+bool is_domain_whitelisted(AppDatabase& db, const std::string& domain);
+void set_domain_whitelisted(AppDatabase& db, const std::string& domain, bool whitelisted);
+std::vector<std::string> get_adblock_whitelist(AppDatabase& db);

@@ -6,8 +6,8 @@
 #include "config.hpp"
 #include "db.hpp"
 #include "json.hpp"
-#include "mini_css.hpp"
 #include "passwords.hpp"
+#include "session.hpp"
 #include "utils.hpp"
 
 void test_db_and_passwords() {
@@ -42,12 +42,6 @@ void test_css_json_easylist() {
     assert(parse_json("{\"name\":\"TestExt\",\"version\":\"2.0\",\"content_scripts\":[{\"matches\":[\"<all_urls>\"]}]}", root));
     assert(root.get("name")->as_str() == "TestExt");
 
-    MiniCssSheet sheet;
-    parse_css_stylesheet(".hidden { display: none; } .row { display: flex; } #hero { color: #ffffff; font-weight: bold; }", sheet);
-    auto s1 = compute_element_style(sheet, "div", "", "hidden", "");
-    assert(s1.hidden);
-    auto s2 = compute_element_style(sheet, "div", "hero", "row", "");
-    assert(s2.is_flex_or_grid && s2.bold && s2.color == "#ffffff");
 
     size_t n = 0;
     std::string ej = convert_easylist_to_webkit_json("! comment\n||doubleclick.net^\n##.ad-box\n@@||safe.org^\n||tracker.example.com^$third-party\n", 100, &n);
@@ -55,11 +49,39 @@ void test_css_json_easylist() {
     std::cout << "[PASS] JSON, MiniCSS & EasyList converter tests\n";
 }
 
+void test_session_restore() {
+    AppDatabase db;
+    std::string test_db = std::string(g_get_tmp_dir()) + "/sasy_sess_test.db";
+    std::remove(test_db.c_str());
+    assert(sqlite3_open(test_db.c_str(), &db.handle) == SQLITE_OK);
+    db_exec(db, "PRAGMA journal_mode=WAL;");
+    init_session_table(db);
+
+    std::vector<SavedTab> tabs = {
+        {0, "https://www.bing.com", "Bing", false, false},
+        {1, "https://en.wikipedia.org", "Wikipedia", false, true},
+        {2, "https://secret.example", "Secret", true, false} // Must be skipped!
+    };
+    save_current_session(db, tabs);
+
+    auto loaded = load_saved_session(db);
+    assert(loaded.size() == 2 && "Incognito tab must never be saved to session!");
+    assert(loaded[0].url == "https://www.bing.com");
+    assert(loaded[1].url == "https://en.wikipedia.org" && loaded[1].is_mini);
+
+    clear_saved_session(db);
+    assert(load_saved_session(db).empty());
+
+    db_close(db);
+    std::remove(test_db.c_str());
+    std::cout << "[PASS] Session Restore SQLite tests\n";
+}
 int main() {
     std::cout << "Running Sasy-Browser Test Suite...\n";
     test_url_normalization();
     test_db_and_passwords();
     test_css_json_easylist();
+    test_session_restore();
     std::cout << "All core tests passed successfully!\n";
     return 0;
 }

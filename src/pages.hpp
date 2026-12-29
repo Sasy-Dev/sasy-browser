@@ -1,7 +1,9 @@
 #pragma once
 
+#include "blocker.hpp"
 #include "config.hpp"
 #include "downloads.hpp"
+#include "passwords.hpp"
 #include "search.hpp"
 #include "userdata.hpp"
 #include <string>
@@ -15,7 +17,6 @@ struct LiveSearchViewState {
     std::vector<SearchEntry> results;
 };
 
-#include "passwords.hpp"
 std::string parse_internal_route(const std::string& uri);
 std::string render_internal_page(const BrowserConfig& config,
                                  const SearchIndex& search_index,
@@ -23,4 +24,6 @@ std::string render_internal_page(const BrowserConfig& config,
                                  const DownloadManager& downloads,
                                  const LiveSearchViewState& live_state,
                                  const std::string& config_path,
-                                 const std::string& raw_uri);
+                                 const std::string& raw_uri,
+                                 size_t easylist_rule_count = 0);
+

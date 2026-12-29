@@ -361,8 +361,10 @@ MemoryStats get_memory_stats() {
     int ui_kb = 0;
     if (procs.count(my_pid)) {
         ui_kb = read_proc_pss_kb(my_pid, procs[my_pid].rss_kb);
+    } else {
+        int ppid = -1, rss_kb = 0;
+        if (read_proc_status("/proc/self/status", ppid, rss_kb)) ui_kb = read_proc_pss_kb(my_pid, rss_kb);
     }
-
     std::set<int> tree = { my_pid };
     std::vector<int> queue = { my_pid };
     int webkit_kb = 0;

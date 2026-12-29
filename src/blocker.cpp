@@ -31,11 +31,14 @@ static const char* kAdblockRulesJson = R"JSON([
   {"trigger":{"url-filter":"^https?://([^/]+\\.)?sentry\\.io/"},"action":{"type":"block"}},
   {"trigger":{"url-filter":"^https?://([^/]+\\.)?mixpanel\\.com/"},"action":{"type":"block"}},
   {"trigger":{"url-filter":"^https?://([^/]+\\.)?segment\\.io/"},"action":{"type":"block"}},
-  {"trigger":{"url-filter":"^https?://([^/]+\\.)?amplitude\\.com/"},"action":{"type":"block"}}
+  {"trigger":{"url-filter":"^https?://([^/]+\\.)?amplitude\\.com/"},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/]+\\.)?bat\\.bing\\.com/"},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/]+\\.)?(ads|arc|browser\\.events\\.data)\\.msn\\.com/"},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/]+\\.)?ads\\.microsoft\\.com/"},"action":{"type":"block"}}
 ])JSON";
 
 static const char* kLiteRulesJson = R"JSON([
-  {"trigger":{"url-filter":"^https?://","resource-type":["image","font","media","script"]},"action":{"type":"block"}}
+  {"trigger":{"url-filter":"^https?://","resource-type":["script","font","media"]},"action":{"type":"block"}}
 ])JSON";
 
 static std::string easylist_json_path() { return get_config_dir() + "/filters/easylist_custom.json"; }
@@ -142,11 +145,11 @@ void init_content_filters(ContentFilters& filters, std::function<void()> on_read
     filters.store = webkit_user_content_filter_store_new(store_dir.c_str());
 
     GBytes* ad_bytes = g_bytes_new_static(kAdblockRulesJson, std::strlen(kAdblockRulesJson));
-    webkit_user_content_filter_store_save(filters.store, "sasy-adblock-v1", ad_bytes, nullptr, on_adblock_saved, &filters);
+    webkit_user_content_filter_store_save(filters.store, "sasy-adblock-v2", ad_bytes, nullptr, on_adblock_saved, &filters);
     g_bytes_unref(ad_bytes);
 
     GBytes* lite_bytes = g_bytes_new_static(kLiteRulesJson, std::strlen(kLiteRulesJson));
-    webkit_user_content_filter_store_save(filters.store, "sasy-lite-v2", lite_bytes, nullptr, on_lite_saved, &filters);
+    webkit_user_content_filter_store_save(filters.store, "sasy-mini-v4", lite_bytes, nullptr, on_lite_saved, &filters);
     g_bytes_unref(lite_bytes);
 
     gchar* custom_json = nullptr; gsize len = 0;
@@ -230,4 +233,49 @@ void clear_custom_easylist(ContentFilters& filters) {
     if (filters.easylist) { webkit_user_content_filter_unref(filters.easylist); filters.easylist = nullptr; }
     filters.easylist_rule_count = 0;
     if (filters.on_ready) filters.on_ready();
+}
+
+bool is_domain_whitelisted(AppDatabase& db, const std::string& raw_domain) {
+    if (!db.handle || raw_domain.empty()) return false;
+    std::string domain = to_lower(trim(raw_domain));
+    sqlite3_stmt* stmt = nullptr;
+    bool found = false;
+    if (sqlite3_prepare_v2(db.handle, "SELECT 1 FROM adblock_whitelist WHERE domain=?;", -1, &stmt, nullptr) == SQLITE_OK) {
+        sqlite3_bind_text(stmt, 1, domain.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(stmt) == SQLITE_ROW) found = true;
+        sqlite3_finalize(stmt);
+    }
+    return found;
+}
+
+void set_domain_whitelisted(AppDatabase& db, const std::string& raw_domain, bool whitelisted) {
+    if (!db.handle || raw_domain.empty()) return;
+    std::string domain = to_lower(trim(raw_domain));
+    sqlite3_stmt* stmt = nullptr;
+    if (whitelisted) {
+        if (sqlite3_prepare_v2(db.handle, "INSERT OR IGNORE INTO adblock_whitelist(domain) VALUES(?);", -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(stmt, 1, domain.c_str(), -1, SQLITE_TRANSIENT);
+            sqlite3_step(stmt);
+            sqlite3_finalize(stmt);
+        }
+    } else {
+        if (sqlite3_prepare_v2(db.handle, "DELETE FROM adblock_whitelist WHERE domain=?;", -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(stmt, 1, domain.c_str(), -1, SQLITE_TRANSIENT);
+            sqlite3_step(stmt);
+            sqlite3_finalize(stmt);
+        }
+    }
+}
+
+std::vector<std::string> get_adblock_whitelist(AppDatabase& db) {
+    std::vector<std::string> list;
+    if (!db.handle) return list;
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db.handle, "SELECT domain FROM adblock_whitelist ORDER BY domain ASC;", -1, &stmt, nullptr) == SQLITE_OK) {
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            list.push_back(db_col_text(stmt, 0));
+        }
+        sqlite3_finalize(stmt);
+    }
+    return list;
 }

@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS search_index (
 );
 CREATE INDEX IF NOT EXISTS idx_search_visits ON search_index(visits DESC, last_seen DESC);
 
+CREATE TABLE IF NOT EXISTS adblock_whitelist (domain TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS downloads (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     url TEXT NOT NULL,

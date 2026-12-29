@@ -469,31 +469,6 @@ void open_externally(const std::string& target, bool) {
     g_spawn_async(nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, nullptr);
 }
 
-bool is_youtube_video_url(const std::string& url) {
-    std::string low = to_lower(url);
-    return low.find("youtube.com/watch") != std::string::npos ||
-           low.find("youtube.com/shorts/") != std::string::npos ||
-           low.find("youtu.be/") != std::string::npos;
-}
-
-void play_in_mpv(const std::string& url) {
-    if (url.empty()) return;
-    if (gchar* mpv = g_find_program_in_path("mpv")) {
-        char* argv[] = { mpv, const_cast<char*>("--ytdl=yes"),
-                         const_cast<char*>("--force-window=immediate"),
-                         const_cast<char*>(url.c_str()), nullptr };
-        g_spawn_async(nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, nullptr);
-        g_free(mpv);
-        return;
-    }
-    if (gchar* vlc = g_find_program_in_path("vlc")) {
-        char* argv[] = { vlc, const_cast<char*>(url.c_str()), nullptr };
-        g_spawn_async(nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, nullptr);
-        g_free(vlc);
-        return;
-    }
-    open_externally(url, true);
-}
 
 bool delete_download_file(DownloadManager& dm, int id) {
     std::string path;

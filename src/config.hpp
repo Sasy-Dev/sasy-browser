@@ -3,34 +3,35 @@
 #include <string>
 
 struct BrowserConfig {
-    std::string home_url = "sasy://home";
-    std::string search_engine = "mysearch";
-    std::string custom_search = "https://duckduckgo.com/?q=%s";
-    std::string searxng_url;
-    std::string ai_endpoint = "http://127.0.0.1:11434/v1/chat/completions";
-    std::string ai_model = "qwen2.5:1.5b";
+    std::string home_url = "https://www.bing.com";
+    std::string search_engine = "bing";
+    std::string bing_partner_id = "SASYBR1";
+    std::string custom_search = "https://www.bing.com/search?q=%s";
     std::string theme = "black";
-    bool js_enabled = true;
-    bool viewport_culling = true;
-    int overscan_px = 400;
-    bool tab_sleeping = true;
+    bool mini_mode = false;
+    bool block_images = false;
     bool adblock_enabled = true;
-    bool lite_mode = true;
-    bool auto_engine = true;
-    bool mini_images = true;
-    bool low_ram_jit = true;
-    bool youtube_mobile = true;
-    bool auto_mpv_youtube = false;
-    std::string mini_domains = "wikipedia.org,news.ycombinator.com,cppreference.com,wiki.archlinux.org,bbc.com,gutenberg.org,gnu.org,debian.org,arxiv.org";
-    std::string web_domains = "youtube.com,instagram.com,x.com,twitter.com,facebook.com,reddit.com,discord.com,tiktok.com,twitch.tv,spotify.com,web.whatsapp.com,docs.google.com,github.com";
+    bool restore_session = true;
 
-    std::string account_name = "Guest";
-    std::string account_email;
-    std::string account_bio;
-    std::string avatar_color = "#333333";
+    // Kept silently for compatibility with existing encrypted passwords
     std::string pin_salt;
     std::string pin_hash;
-    bool signed_in = true;
+
+    // Legacy compatibility fields (unused in UI)
+    bool js_enabled = true;
+    bool ai_search_summary = false;
+    std::string searxng_url;
+    std::string ai_endpoint;
+    std::string ai_model;
+    bool viewport_culling = true;
+    int overscan_px = 400;
+    bool tab_sleeping = false;
+    bool lite_mode = false;
+    bool auto_engine = false;
+    bool mini_images = true;
+    bool low_ram_jit = true;
+    std::string mini_domains;
+    std::string web_domains;
 };
 
 std::string get_config_dir();
@@ -42,7 +43,4 @@ bool is_light_theme(const BrowserConfig& config);
 std::string search_engine_label(const BrowserConfig& config);
 std::string build_search_url(const BrowserConfig& config, const std::string& query);
 std::string normalize_url(const std::string& raw, const BrowserConfig& config);
-
 std::string extract_domain(const std::string& uri);
-int get_domain_engine_rule(const BrowserConfig& config, const std::string& uri);
-void set_domain_engine_rule(BrowserConfig& config, const std::string& uri, bool use_mini);

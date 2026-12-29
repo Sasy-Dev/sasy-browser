@@ -47,6 +47,4 @@ void clear_finished_downloads(DownloadManager& dm);
 std::string format_bytes(gint64 bytes);
 std::string download_status_label(DownloadStatus st);
 void open_externally(const std::string& target, bool is_url);
-bool is_youtube_video_url(const std::string& url);
-void play_in_mpv(const std::string& url);
 bool delete_download_file(DownloadManager& dm, int id);

@@ -10,7 +10,7 @@ static std::string extra_page_shell(const BrowserApp* app, const std::string& ti
 
     return "<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + html_escape(title) + "</title><style>"
            "body{margin:0;background:" + bg + ";color:" + fg + ";font-family:'DejaVu Sans',system-ui,sans-serif;line-height:1.5}"
-           ".top{display:flex;gap:10px;flex-wrap:wrap;padding:12px 22px;background:" + card + ";border-bottom:1px solid " + bdr + "}"
+           "a{color:" + acc + "}.top{display:flex;gap:10px;flex-wrap:wrap;padding:12px 22px;background:" + card + ";border-bottom:1px solid " + bdr + "}"
            ".top a{color:" + muted + ";text-decoration:none;font-size:13px;padding:6px 11px;border-radius:999px}"
            ".top a:hover{color:" + fg + ";background:" + s2 + "}"
            ".w{max-width:820px;margin:26px auto;padding:0 20px}"
@@ -23,7 +23,7 @@ static std::string extra_page_shell(const BrowserApp* app, const std::string& ti
            ".row:last-child{border-bottom:none}.m{color:" + muted + ";font-size:13px}"
            "pre{white-space:pre-wrap;background:" + s2 + ";padding:14px;border-radius:12px;border:1px solid " + bdr + ";font-family:inherit}"
            "code{background:" + s2 + ";padding:2px 6px;border-radius:6px;font-size:12px}</style></head><body>"
-           "<div class='top'><a href='sasy://home'>Home</a><a href='sasy://ai'>Local AI</a>"
+           "<div class='top'><a href='sasy://home'>Home</a>"
            "<a href='sasy://extensions'>Extensions</a><a href='sasy://permissions'>Permissions</a>"
            "<a href='sasy://backup'>Backup</a><a href='sasy://settings'>Settings</a></div>"
            "<div class='w'>" + body + "</div>"
@@ -32,31 +32,6 @@ static std::string extra_page_shell(const BrowserApp* app, const std::string& ti
            "</body></html>";
 }
 
-std::string render_ai_html(BrowserApp* app) {
-    std::string ans;
-    if (app->ai_loading) {
-        ans = "<div class='c'><p class='m'>Thinking locally with <strong>" + html_escape(app->config.ai_model) + "</strong>...</p></div>";
-    } else if (!app->last_ai_error.empty()) {
-        ans = "<div class='c'><h3>Local AI Error</h3><p class='m'>" + html_escape(app->last_ai_error) + "</p></div>";
-    } else if (!app->last_ai_answer.empty()) {
-        ans = "<div class='c'><div class='m'>Prompt: " + html_escape(app->last_ai_prompt) +
-              (app->last_ai_cached ? " &middot; <strong>from SQLite cache</strong>" : "") + "</div>"
-              "<pre>" + html_escape(app->last_ai_answer) + "</pre></div>";
-    }
-
-    std::string body =
-        "<div class='c'><h2 style='margin-top:0'>Local AI Assistant</h2>"
-        "<p class='m'>Model: <code>" + html_escape(app->config.ai_model) + "</code> &middot; "
-        "Endpoint: <code>" + html_escape(app->config.ai_endpoint) + "</code> &middot; "
-        "Cached: <strong>" + std::to_string(ai_cache_count(app->db)) + "</strong></p>"
-        "<textarea id='ap' rows='3' placeholder='Ask anything or summarize the last visited page...'>" +
-        html_escape(app->last_ai_prompt) + "</textarea>"
-        "<label style='display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:12px'>"
-        "<input id='ac' type='checkbox' style='width:auto;margin:0'>Include last visited page context</label>"
-        "<button onclick=\"send('ai_ask',{prompt:ap.value,ctx:ac.checked?'1':'0'})\">Ask Local AI</button>"
-        "<button class='sec' onclick=\"send('ai_clear_cache')\">Clear AI Cache</button></div>" + ans;
-    return extra_page_shell(app, "Local AI", body);
-}
 
 std::string render_extensions_html(BrowserApp* app) {
     std::string rows;

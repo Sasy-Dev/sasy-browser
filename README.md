@@ -57,7 +57,9 @@ cd build && cpack -G "DEB;TGZ"
 clang++ -std=c++17 -Isrc src/utils.cpp src/config.cpp src/db.cpp src/passwords.cpp tests/test_suite.cpp -o run_tests $(pkg-config --cflags --libs glib-2.0 sqlite3 libcrypto) && ./run_tests
 Shortcuts & Internal Pages
 Ctrl+L Omnibox | Ctrl+T New Tab | Ctrl+Shift+N Incognito | Ctrl+W Close | Ctrl+F Find | Ctrl+D Bookmark | Ctrl+M Play in mpv | Ctrl++/-/0 Zoom
-sasy://home, sasy://search, sasy://bookmarks, sasy://history, sasy://downloads, sasy://passwords, sasy://cookies, sasy://ai, sasy://extensions, sasy://permissions, sasy://backup, sasy://settings, sasy://account
+sasy://home, sasy://search, sasy://bookmarks, sasy://history, sasy://downloads, sasy://passwords, sasy://cookies, sasy://ai, sasy://extensions, sasy://permissions, sasy://backup, sasy://settings
 License
 Copyright (c) 2026 Sasy-Dev. All Rights Reserved.
 Free to download, compile, and use for personal or internal browsing. Modification, redistribution, derivative works, and commercial sale are strictly reserved exclusively to the author (Sasy-Dev). See LICENSE.
+
+> **Search Tag Note:** `form=SASYBR1` in `src/config.cpp` is only a custom client identifier/placeholder, not an active paid partner or revenue-share code.

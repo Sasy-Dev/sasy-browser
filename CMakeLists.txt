@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(sasy-browser VERSION 1.2.0 LANGUAGES CXX)
+project(sasy-browser VERSION 1.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,7 +15,6 @@ add_executable(sasy-browser
     src/main.cpp
     src/utils.cpp
     src/json.cpp
-    src/mini_css.cpp
     src/config.cpp
     src/db.cpp
     src/search.cpp
@@ -23,14 +22,12 @@ add_executable(sasy-browser
     src/blocker.cpp
     src/userdata.cpp
     src/passwords.cpp
+    src/session.cpp
     src/site_prefs.cpp
     src/downloads.cpp
     src/notify.cpp
-    src/local_ai.cpp
     src/extensions.cpp
     src/backup.cpp
-    src/mini_engine.cpp
-    src/mini_parser.cpp
     src/pages.cpp
     src/browser_theme.cpp
     src/browser_bridge.cpp

@@ -43,6 +43,16 @@
   </screenshots>
 
   <releases>
+    <release version="1.3.0" date="2026-12-29">
+      <description>
+        <ul>
+          <li>Integrated ultra-lightweight Bing-style client-optimized Home with direct partner search</li>
+          <li>Added automatic Session Restore via SQLite WAL (reopens tabs sleeping to save RAM)</li>
+          <li>Added global Command Palette (Ctrl+P) for keyboard-driven navigation</li>
+          <li>Added One-Click Reader Mode toggle and Adblock Dashboard (sasy://adblock)</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-28">
       <description>
         <ul>
