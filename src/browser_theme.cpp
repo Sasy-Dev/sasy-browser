@@ -104,6 +104,19 @@ void apply_ucm_policies(const BrowserApp* app, WebKitUserContentManager* ucm) {
     webkit_user_content_manager_remove_all_style_sheets(ucm);
     inject_enabled_extensions(ucm, const_cast<AppDatabase&>(app->db));
     apply_bing_and_engine_theme(app, ucm);
+    std::map<std::string, std::string> zap_map;
+    for (const auto& z : list_zapped_elements(const_cast<AppDatabase&>(app->db))) {
+        if (!zap_map[z.domain].empty()) zap_map[z.domain] += ", ";
+        zap_map[z.domain] += z.selector;
+    }
+    for (const auto& kv : zap_map) {
+        std::string zcss = kv.second + " { display: none !important; }\n";
+        std::string p1 = "https://" + kv.first + "/*", p2 = "https://*." + kv.first + "/*";
+        std::string p3 = "http://" + kv.first + "/*",  p4 = "http://*." + kv.first + "/*";
+        const gchar* allow[] = { p1.c_str(), p2.c_str(), p3.c_str(), p4.c_str(), nullptr };
+        WebKitUserStyleSheet* zs = webkit_user_style_sheet_new(zcss.c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_STYLE_LEVEL_USER, allow, nullptr);
+        webkit_user_content_manager_add_style_sheet(ucm, zs); webkit_user_style_sheet_unref(zs);
+    }
 
     if (!app->config.mini_mode) return;
 
@@ -130,11 +143,21 @@ void apply_ucm_policies(const BrowserApp* app, WebKitUserContentManager* ucm) {
 void apply_policies_all_tabs(const BrowserApp* app) {
     for (TabSlot* slot : app->tabs) {
         if (slot->web_view) {
-            apply_ucm_policies(app, webkit_web_view_get_user_content_manager(slot->web_view));
+            WebKitUserContentManager* ucm = webkit_web_view_get_user_content_manager(slot->web_view);
+            apply_ucm_policies(app, ucm);
             std::string dom = extract_domain(slot->url);
             bool wl = !dom.empty() && (is_domain_whitelisted(const_cast<AppDatabase&>(app->db), dom) || is_domain_whitelisted(const_cast<AppDatabase&>(app->db), "www." + dom));
-            apply_content_filters(app->filters, webkit_web_view_get_user_content_manager(slot->web_view), app->config.adblock_enabled && !wl, app->config.mini_mode);
-            apply_webview_background(app, slot->web_view); if (WebKitSettings* st = webkit_web_view_get_settings(slot->web_view)) { bool ajs = !app->config.mini_mode || starts_with(slot->url, "sasy://"); webkit_settings_set_enable_javascript(st, ajs); webkit_settings_set_enable_javascript_markup(st, ajs); webkit_settings_set_enable_webaudio(st, !app->config.mini_mode); webkit_settings_set_enable_encrypted_media(st, !app->config.mini_mode); webkit_settings_set_auto_load_images(st, !app->config.block_images || starts_with(slot->url, "sasy://")); }
+            apply_content_filters(app->filters, ucm, app->config.adblock_enabled && !wl, app->config.mini_mode);
+            apply_webview_background(app, slot->web_view);
+            if (WebKitSettings* st = webkit_web_view_get_settings(slot->web_view)) {
+                bool ajs = !app->config.mini_mode || starts_with(slot->url, "info://");
+                webkit_settings_set_enable_javascript(st, ajs);
+                webkit_settings_set_enable_javascript_markup(st, ajs);
+                webkit_settings_set_enable_webaudio(st, !app->config.mini_mode);
+                webkit_settings_set_enable_encrypted_media(st, !app->config.mini_mode);
+                webkit_settings_set_auto_load_images(st, !app->config.block_images || starts_with(slot->url, "info://"));
+            }
+            update_tab_label(slot);
         }
     }
 }

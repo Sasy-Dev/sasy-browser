@@ -144,6 +144,5 @@ void hide_login_prompt(BrowserApp* app);
 void build_browser_window(BrowserApp* app);
 
 // browser_extra_pages.cpp
-std::string render_extensions_html(BrowserApp* app);
-std::string render_permissions_html(BrowserApp* app);
-std::string render_backup_html(BrowserApp* app);
+std::string render_info_sasy_page(BrowserApp* app, const std::string& uri);
+void trigger_element_zapper(BrowserApp* app);

@@ -1,3 +1,4 @@
+#include <cstring>
 #include "config.hpp"
 #include "utils.hpp"
 
@@ -32,7 +33,7 @@ void load_config(BrowserConfig& c, std::string& out_path) {
     GKeyFile* kf = g_key_file_new();
     if (g_key_file_load_from_file(kf, out_path.c_str(), G_KEY_FILE_NONE, nullptr)) {
         c.home_url = get_key_string(kf, "General", "home_url", c.home_url);
-        if (c.home_url == "sasy://home" || c.home_url.empty()) c.home_url = "https://www.bing.com";
+        if (c.home_url == "info://home" || c.home_url.empty()) c.home_url = "https://www.bing.com";
         c.search_engine = get_key_string(kf, "General", "search_engine", c.search_engine);
         c.bing_partner_id = get_key_string(kf, "General", "bing_partner_id", c.bing_partner_id);
         c.custom_search = get_key_string(kf, "General", "custom_search", c.custom_search);
@@ -43,6 +44,7 @@ void load_config(BrowserConfig& c, std::string& out_path) {
         c.restore_session = get_key_bool(kf, "General", "restore_session", c.restore_session);
         c.low_ram_jit = get_key_bool(kf, "General", "low_ram_jit", c.low_ram_jit);
         c.block_images = get_key_bool(kf, "General", "block_images", c.block_images);
+        c.zero_cookies = get_key_bool(kf, "General", "zero_cookies", c.zero_cookies);
 
         c.pin_salt = get_key_string(kf, "Account", "pin_salt", c.pin_salt);
         c.pin_hash = get_key_string(kf, "Account", "pin_hash", c.pin_hash);
@@ -62,6 +64,7 @@ void save_config(const BrowserConfig& c, const std::string& path) {
     g_key_file_set_boolean(kf, "General", "restore_session", c.restore_session ? TRUE : FALSE);
     g_key_file_set_boolean(kf, "General", "low_ram_jit", c.low_ram_jit ? TRUE : FALSE);
     g_key_file_set_boolean(kf, "General", "block_images", c.block_images ? TRUE : FALSE);
+    g_key_file_set_boolean(kf, "General", "zero_cookies", c.zero_cookies ? TRUE : FALSE);
 
     g_key_file_set_string(kf, "Account", "pin_salt", c.pin_salt.c_str());
     g_key_file_set_string(kf, "Account", "pin_hash", c.pin_hash.c_str());
@@ -95,7 +98,7 @@ std::string build_search_url(const BrowserConfig& c, const std::string& query) {
     else if (c.search_engine == "ecosia") tpl = "https://www.ecosia.org/search?q=%s";
     else if (c.search_engine == "custom") {
         std::string ct = trim(c.custom_search);
-        if (starts_with(ct, "http://") || starts_with(ct, "https://") || starts_with(ct, "sasy://")) tpl = ct;
+        if (starts_with(ct, "http://") || starts_with(ct, "https://") || starts_with(ct, "info://")) tpl = ct;
     }
     if (tpl.find("%s") != std::string::npos) { replace_all(tpl, "%s", q); return tpl; }
     return tpl + q;
@@ -104,7 +107,7 @@ std::string build_search_url(const BrowserConfig& c, const std::string& query) {
 std::string normalize_url(const std::string& raw, const BrowserConfig& config) {
     std::string s = trim(raw);
     if (s.empty()) return config.home_url;
-    if (starts_with(s, "sasy://") || starts_with(s, "http://") ||
+    if (starts_with(s, "info://") || starts_with(s, "http://") ||
         starts_with(s, "https://") || starts_with(s, "file://") || starts_with(s, "about:")) {
         return s;
     }

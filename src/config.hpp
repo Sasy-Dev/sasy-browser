@@ -10,6 +10,7 @@ struct BrowserConfig {
     std::string theme = "black";
     bool mini_mode = false;
     bool block_images = false;
+    bool zero_cookies = false;
     bool adblock_enabled = true;
     bool restore_session = true;
 
@@ -27,7 +28,6 @@ struct BrowserConfig {
     int overscan_px = 400;
     bool tab_sleeping = false;
     bool lite_mode = false;
-    bool auto_engine = false;
     bool mini_images = true;
     bool low_ram_jit = true;
     std::string mini_domains;

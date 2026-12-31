@@ -12,7 +12,7 @@ void init_site_prefs(AppDatabase& db) {
         "origin TEXT NOT NULL, perm_type TEXT NOT NULL, allow INTEGER NOT NULL DEFAULT 0, "
         "PRIMARY KEY (origin, perm_type));"
         "CREATE TABLE IF NOT EXISTS scroll_positions ("
-        "url TEXT PRIMARY KEY, scroll_y REAL NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0);");
+        "url TEXT PRIMARY KEY, scroll_y REAL NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS domain_engine (domain TEXT PRIMARY KEY, is_mini INTEGER NOT NULL DEFAULT 0);");
 }
 
 int get_site_zoom(AppDatabase& db, const std::string& url, int fallback_pct) {
@@ -127,4 +127,43 @@ void set_scroll_y(AppDatabase& db, const std::string& url, double y) {
         sqlite3_step(stmt);
         sqlite3_finalize(stmt);
     }
+}
+
+
+static std::string norm_zap_dom(const std::string& raw) {
+    std::string d = to_lower(trim(raw));
+    if (starts_with(d, "www.")) d = d.substr(4);
+    return d;
+}
+void add_zapped_element(AppDatabase& db, const std::string& raw_dom, const std::string& raw_sel) {
+    std::string d = norm_zap_dom(raw_dom), s = trim(raw_sel);
+    if (!db.handle || d.empty() || s.empty() || s.size() > 300) return;
+    if (s.find_first_of("{};<\n\r") != std::string::npos) return;
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db.handle, "INSERT OR IGNORE INTO zapped_elements(domain,selector) VALUES(?,?);", -1, &stmt, nullptr) == SQLITE_OK) {
+        sqlite3_bind_text(stmt, 1, d.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 2, s.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_step(stmt); sqlite3_finalize(stmt);
+    }
+}
+void remove_zapped_element(AppDatabase& db, const std::string& raw_dom, const std::string& selector) {
+    if (!db.handle) return;
+    std::string d = norm_zap_dom(raw_dom);
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db.handle, "DELETE FROM zapped_elements WHERE domain=? AND selector=?;", -1, &stmt, nullptr) == SQLITE_OK) {
+        sqlite3_bind_text(stmt, 1, d.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 2, selector.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_step(stmt); sqlite3_finalize(stmt);
+    }
+}
+void clear_zapped_elements(AppDatabase& db) { db_exec(db, "DELETE FROM zapped_elements;"); }
+std::vector<ZappedRule> list_zapped_elements(AppDatabase& db) {
+    std::vector<ZappedRule> out;
+    if (!db.handle) return out;
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db.handle, "SELECT domain,selector FROM zapped_elements ORDER BY domain ASC, selector ASC;", -1, &stmt, nullptr) == SQLITE_OK) {
+        while (sqlite3_step(stmt) == SQLITE_ROW) out.push_back({db_col_text(stmt, 0), db_col_text(stmt, 1)});
+        sqlite3_finalize(stmt);
+    }
+    return out;
 }

@@ -24,3 +24,8 @@ void clear_site_permissions(AppDatabase& db);
 
 double get_scroll_y(AppDatabase& db, const std::string& url);
 void set_scroll_y(AppDatabase& db, const std::string& url, double y);
+struct ZappedRule { std::string domain; std::string selector; };
+void add_zapped_element(AppDatabase& db, const std::string& domain, const std::string& selector);
+void remove_zapped_element(AppDatabase& db, const std::string& domain, const std::string& selector);
+void clear_zapped_elements(AppDatabase& db);
+std::vector<ZappedRule> list_zapped_elements(AppDatabase& db);

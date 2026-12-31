@@ -43,6 +43,14 @@
   </screenshots>
 
   <releases>
+    <release version="1.4.0" date="2026-12-31">
+      <description><ul>
+        <li>Added Instant Element Zapper (Ctrl+E) with SQLite per-domain persistence and uncheck manager</li>
+        <li>Added Zero Persistent Cookies toggle and Block Images (Low RAM) setting</li>
+        <li>Unified internal pages under info://sasy.browser/ (/helps, /zapper.settings, /adblock.settings)</li>
+        <li>Added Silent Tab Sleeping, In-Place Incognito (INC:ON), and configurable Low-RAM No-JIT</li>
+      </ul></description>
+    </release>
     <release version="1.3.0" date="2026-12-29">
       <description>
         <ul>

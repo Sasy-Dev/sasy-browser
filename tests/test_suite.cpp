@@ -29,10 +29,10 @@ void test_db_and_passwords() {
 }
 
 void test_url_normalization() {
-    BrowserConfig cfg; cfg.home_url = "sasy://home"; cfg.search_engine = "duckduckgo";
+    BrowserConfig cfg; cfg.home_url = "info://home"; cfg.search_engine = "duckduckgo";
     assert(normalize_url("example.com", cfg) == "https://example.com");
     assert(normalize_url("localhost:8080", cfg) == "http://localhost:8080");
-    assert(normalize_url("sasy://settings", cfg) == "sasy://settings");
+    assert(normalize_url("info://sasy.browser/", cfg) == "info://sasy.browser/");
     assert(normalize_url("hello world", cfg).find("duckduckgo.com/?q=hello") != std::string::npos);
     std::cout << "[PASS] URL normalization tests\n";
 }

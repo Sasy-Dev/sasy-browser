@@ -146,10 +146,11 @@ static void on_cmd_entry_changed(GtkEntry* entry, gpointer user_data) {
         {"Toggle Mini Mode", "Lightweight WebKit mode", [app](){ close_command_palette(app); toggle_mini_mode(app); }},
         {"Toggle Reader View", "Clean article view", [app](){ close_command_palette(app); if (TabSlot* s = get_current_tab(app)) toggle_reader_mode_view(app, s); }},
         {"Settings", "Search engine & theme", [app](){ close_command_palette(app); toggle_settings_drawer(app); }},
-        {"Bookmarks", "Saved bookmarks", [app](){ close_command_palette(app); navigate_current(app, "sasy://bookmarks"); }},
-        {"History", "Visited sites", [app](){ close_command_palette(app); navigate_current(app, "sasy://history"); }},
-        {"Downloads", "Download manager", [app](){ close_command_palette(app); navigate_current(app, "sasy://downloads"); }},
-        {"Adblock Dashboard", "Filter rules & whitelist", [app](){ close_command_palette(app); navigate_current(app, "sasy://adblock"); }},
+        {"Zap Element (Ctrl+E)", "Click to hide page clutter", [app](){ close_command_palette(app); trigger_element_zapper(app); }},
+        {"Browser Info", "Open info://sasy.browser/", [app](){ close_command_palette(app); navigate_current(app, "info://sasy.browser/"); }},
+        {"Settings Help", "Open info://sasy.browser/helps", [app](){ close_command_palette(app); navigate_current(app, "info://sasy.browser/helps"); }},
+        {"Zapper Settings", "Open info://sasy.browser/zapper.settings", [app](){ close_command_palette(app); navigate_current(app, "info://sasy.browser/zapper.settings"); }},
+        {"Adblock Settings", "Open info://sasy.browser/adblock.settings", [app](){ close_command_palette(app); navigate_current(app, "info://sasy.browser/adblock.settings"); }},
     };
     for (TabSlot* s : app->tabs) {
         items.push_back({"Switch to Tab: " + s->title, s->url, [app, s](){ close_command_palette(app); select_tab_slot(app, s); }});
@@ -186,6 +187,7 @@ void toggle_settings_drawer(BrowserApp* app) {
     if (!app || !app->settings_drawer) return;
     if (gtk_widget_get_visible(app->settings_drawer)) { gtk_widget_hide(app->settings_drawer); gtk_widget_set_no_show_all(app->settings_drawer, TRUE); }
     else {
+        if (auto* w = g_object_get_data(G_OBJECT(app->settings_drawer), "cook-chk")) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), app->config.zero_cookies);
         if (auto* w = g_object_get_data(G_OBJECT(app->settings_drawer), "mini-chk")) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), app->config.mini_mode);
         if (auto* w = g_object_get_data(G_OBJECT(app->settings_drawer), "img-chk")) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), app->config.block_images);
         if (auto* w = g_object_get_data(G_OBJECT(app->settings_drawer), "adb-chk")) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), app->config.adblock_enabled);
@@ -236,7 +238,7 @@ static void on_star_clicked(GtkButton*, gpointer d) {
     auto* a = static_cast<BrowserApp*>(d);
     if (TabSlot* s = get_current_tab(a)) { toggle_bookmark(a->user_data, s->url, s->title); update_star_button(a); }
 }
-static void on_dl_clicked(GtkButton*, gpointer d) { navigate_current(static_cast<BrowserApp*>(d), "sasy://downloads"); }
+static void on_dl_clicked(GtkButton*, gpointer d) { auto* a = static_cast<BrowserApp*>(d); open_externally(a->downloads.download_dir, false); }
 static void on_ext_clicked(GtkButton*, gpointer d) { open_external_current(static_cast<BrowserApp*>(d)); }
 static void on_inc_clicked(GtkButton*, gpointer d) { auto* a = static_cast<BrowserApp*>(d); TabSlot* s = get_current_tab(a); if (!s) return; s->incognito = !s->incognito; if (s->web_view) { const gchar* u = webkit_web_view_get_uri(s->web_view); if (u && *u) s->url = u; gtk_widget_destroy(GTK_WIDGET(s->web_view)); s->web_view = nullptr; } if (!s->incognito && a->incognito_context) { bool any = false; for (TabSlot* x : a->tabs) if (x->incognito) { any = true; break; } if (!any) { g_object_unref(a->incognito_context); a->incognito_context = nullptr; } } wake_tab(s, nullptr); sync_toolbar_for_tab(a, s); save_session_state(a); update_ram_button(a); }
 static void on_settings_clicked(GtkButton*, gpointer d) { toggle_settings_drawer(static_cast<BrowserApp*>(d)); }
@@ -260,8 +262,8 @@ static gboolean on_key_press(GtkWidget*, GdkEventKey* ev, gpointer d) {
     if (k == GDK_KEY_f) { toggle_find_bar(a); return TRUE; }
     if (k == GDK_KEY_p) { toggle_command_palette(a); return TRUE; }
     if (k == GDK_KEY_d) { on_star_clicked(nullptr, a); return TRUE; }
-    if (k == GDK_KEY_h) { navigate_current(a, "sasy://history"); return TRUE; }
-    if (k == GDK_KEY_j) { navigate_current(a, "sasy://downloads"); return TRUE; }
+    if (k == GDK_KEY_e) { trigger_element_zapper(a); return TRUE; }
+    if (k == GDK_KEY_j) { open_externally(a->downloads.download_dir, false); return TRUE; }
     if (k == GDK_KEY_comma) { toggle_settings_drawer(a); return TRUE; }
     if (k == GDK_KEY_plus || k == GDK_KEY_equal) { zoom_current_tab(a, 10); return TRUE; }
     if (k == GDK_KEY_minus) { zoom_current_tab(a, -10); return TRUE; }
@@ -409,6 +411,11 @@ void build_browser_window(BrowserApp* app) {
     gtk_box_pack_start(GTK_BOX(sd_inner), thm_lbl, FALSE, FALSE, 2);
     gtk_box_pack_start(GTK_BOX(sd_inner), app->settings_theme_combo, FALSE, FALSE, 0);
     GtkWidget* sd_sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+    GtkWidget* cook_chk = gtk_check_button_new_with_label("Zero Persistent Cookies");
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(cook_chk), app->config.zero_cookies);
+    g_signal_connect(cook_chk, "toggled", G_CALLBACK(+[](GtkToggleButton* b, gpointer d){ auto* a = static_cast<BrowserApp*>(d); a->config.zero_cookies = gtk_toggle_button_get_active(b); save_config(a->config, a->config_path); if (a->config.zero_cookies) clear_browser_cookies(a); }), app);
+    g_object_set_data(G_OBJECT(app->settings_drawer), "cook-chk", cook_chk);
+    gtk_box_pack_start(GTK_BOX(sd_inner), cook_chk, FALSE, FALSE, 0);
     GtkWidget* mini_chk = gtk_check_button_new_with_label("Mini Mode (No-JS / Light)");
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mini_chk), app->config.mini_mode);
     g_signal_connect(mini_chk, "toggled", G_CALLBACK(+[](GtkToggleButton* b, gpointer d){ auto* a = static_cast<BrowserApp*>(d); if (gtk_toggle_button_get_active(b) != a->config.mini_mode) toggle_mini_mode(a); }), app);
@@ -417,7 +424,7 @@ void build_browser_window(BrowserApp* app) {
     g_signal_connect(img_chk, "toggled", G_CALLBACK(+[](GtkToggleButton* b, gpointer d){ auto* a = static_cast<BrowserApp*>(d); bool v = gtk_toggle_button_get_active(b); if (v != a->config.block_images) { a->config.block_images = v; save_config(a->config, a->config_path); apply_policies_all_tabs(a); if (a->web_context) webkit_web_context_clear_cache(a->web_context); if (WebKitWebView* wv = get_current_webview(a)) webkit_web_view_reload_bypass_cache(wv); } }), app);
     GtkWidget* adb_chk = gtk_check_button_new_with_label("Adblock");
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(adb_chk), app->config.adblock_enabled);
-    g_signal_connect(adb_chk, "toggled", G_CALLBACK(+[](GtkToggleButton* b, gpointer d){ auto* a = static_cast<BrowserApp*>(d); bool v = gtk_toggle_button_get_active(b); if (v != a->config.adblock_enabled) { a->config.adblock_enabled = v; save_config(a->config, a->config_path); apply_policies_all_tabs(a); if (WebKitWebView* wv = get_current_webview(a)) webkit_web_view_reload(wv); } }), app);
+    g_signal_connect(adb_chk, "toggled", G_CALLBACK(+[](GtkToggleButton* b, gpointer d){ auto* a = static_cast<BrowserApp*>(d); bool v = gtk_toggle_button_get_active(b); if (v != a->config.adblock_enabled) { a->config.adblock_enabled = v; save_config(a->config, a->config_path); apply_policies_all_tabs(a); if (a->web_context) webkit_web_context_clear_cache(a->web_context); if (WebKitWebView* wv = get_current_webview(a)) webkit_web_view_reload_bypass_cache(wv); } }), app);
     GtkWidget* nojit_chk = gtk_check_button_new_with_label("Low-RAM No-JIT (restart)");
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(nojit_chk), app->config.low_ram_jit);
     g_signal_connect(nojit_chk, "toggled", G_CALLBACK(+[](GtkToggleButton* b, gpointer d){ auto* a = static_cast<BrowserApp*>(d); bool v = gtk_toggle_button_get_active(b); if (v != a->config.low_ram_jit) { a->config.low_ram_jit = v; save_config(a->config, a->config_path); } }), app);
@@ -427,6 +434,12 @@ void build_browser_window(BrowserApp* app) {
     g_object_set_data(G_OBJECT(app->settings_drawer), "img-chk", img_chk);
     g_object_set_data(G_OBJECT(app->settings_drawer), "adb-chk", adb_chk);
     g_object_set_data(G_OBJECT(app->settings_drawer), "rdr-chk", rdr_chk);
+    GtkWidget* zap_btn = gtk_button_new_with_label("Zap Element (Ctrl+E)");
+    gtk_style_context_add_class(gtk_widget_get_style_context(zap_btn), "drawer-btn");
+    g_signal_connect(zap_btn, "clicked", G_CALLBACK(+[](GtkButton*, gpointer d){ auto* a = static_cast<BrowserApp*>(d); gtk_widget_hide(a->settings_drawer); gtk_widget_set_no_show_all(a->settings_drawer, TRUE); trigger_element_zapper(a); }), app);
+    GtkWidget* info_btn = gtk_button_new_with_label("Browser Info & Zaps (info://sasy.browser/)");
+    gtk_style_context_add_class(gtk_widget_get_style_context(info_btn), "drawer-btn");
+    g_signal_connect(info_btn, "clicked", G_CALLBACK(+[](GtkButton*, gpointer d){ auto* a = static_cast<BrowserApp*>(d); gtk_widget_hide(a->settings_drawer); gtk_widget_set_no_show_all(a->settings_drawer, TRUE); navigate_current(a, "info://sasy.browser/"); }), app);
     GtkWidget* clr_btn = gtk_button_new_with_label("Clear Cache (Free RAM)");
     gtk_style_context_add_class(gtk_widget_get_style_context(clr_btn), "drawer-btn");
     g_signal_connect(clr_btn, "clicked", G_CALLBACK(+[](GtkButton*, gpointer d){ auto* a = static_cast<BrowserApp*>(d); if (a->web_context) webkit_web_context_clear_cache(a->web_context); if (a->incognito_context) webkit_web_context_clear_cache(a->incognito_context); update_ram_button(a); }), app);
@@ -436,7 +449,9 @@ void build_browser_window(BrowserApp* app) {
     gtk_box_pack_start(GTK_BOX(sd_inner), adb_chk, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(sd_inner), nojit_chk, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(sd_inner), rdr_chk, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(sd_inner), zap_btn, FALSE, FALSE, 2);
     gtk_box_pack_start(GTK_BOX(sd_inner), clr_btn, FALSE, FALSE, 2);
+    gtk_box_pack_start(GTK_BOX(sd_inner), info_btn, FALSE, FALSE, 2);
 
     GtkWidget* overlay = gtk_overlay_new();
     gtk_container_add(GTK_CONTAINER(overlay), app->notebook);
