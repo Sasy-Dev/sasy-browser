@@ -12,6 +12,9 @@ permissions:
 jobs:
   build-linux:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: system
     steps:
       - uses: actions/checkout@v4
 
@@ -32,7 +35,7 @@ jobs:
             src/utils.cpp src/json.cpp src/config.cpp \
             src/db.cpp src/passwords.cpp src/blocker.cpp src/session.cpp tests/test_suite.cpp \
             -o run_tests \
-            $(pkg-config --cflags --libs glib-2.0 sqlite3 libcrypto gtk+-3.0 webkit2gtk-4.1)
+            $(pkg-config --cflags --libs glib-2.0 sqlite3 libcrypto gtk+-3.0 webkit2gtk-4.1 libsoup-3.0)
           ./run_tests
 
       - name: Package .deb and .tar.gz
@@ -46,8 +49,8 @@ jobs:
         with:
           name: linux-packages
           path: |
-            build/*.deb
-            build/*.tar.gz
+            system/build/*.deb
+            system/build/*.tar.gz
 
   build-flatpak:
     runs-on: ubuntu-latest
@@ -61,7 +64,7 @@ jobs:
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: sasy-browser.flatpak
-          manifest-path: packaging/flatpak/io.github.sasydev.SasyBrowser.yml
+          manifest-path: system/packaging/flatpak/io.github.sasydev.SasyBrowser.yml
           cache-key: flatpak-builder-${{ github.run_id }}
           upload-artifact: false
 
