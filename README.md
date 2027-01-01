@@ -10,7 +10,7 @@ An ultra-lightweight, privacy-first desktop web browser for Linux (and Termux/X1
 
 - `system/` — Source code, `CMakeLists.txt`, `build.sh`, `data/`, `packaging/`, `tests/`, `tools/`, `LICENSE`, and `README.md`.
 - `user/` — Local user data (git-ignored; never pushed to GitHub): `download/`, `favorites.txt`, `zapped.txt`.  
-  *(When installed system-wide or via Flatpak, falls back automatically to `~/.config/sasy-browser/user/`.)*
+  *(When installed system-wide or via Flatpak, falls back to `~/.config/sasy-browser/user/`, while Flatpak downloads go directly to `~/Downloads`.)*
 
 ## Key Features (v1.5.0)
 

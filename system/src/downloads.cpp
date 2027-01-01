@@ -23,6 +23,13 @@ static SoupSession* get_download_session() {
 }
 
 static std::string detect_download_dir() {
+    if (g_file_test("/.flatpak-info", G_FILE_TEST_EXISTS)) {
+        const char* xdg_dl = g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD);
+        std::string fb = std::string(g_get_home_dir() ? g_get_home_dir() : ".") + "/Downloads";
+        std::string dir = (xdg_dl && *xdg_dl) ? std::string(xdg_dl) : fb;
+        g_mkdir_with_parents(dir.c_str(), 0755);
+        return dir;
+    }
     std::string dir = get_user_data_dir() + "/download";
     g_mkdir_with_parents(dir.c_str(), 0700);
     return dir;

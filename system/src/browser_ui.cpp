@@ -400,7 +400,7 @@ static void show_downloads_popover(BrowserApp* app) {
     GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_container_set_border_width(GTK_CONTAINER(box), 10);
     gtk_widget_set_size_request(box, 350, -1);
-    GtkWidget* title = gtk_label_new("Downloads (user/download)");
+    GtkWidget* title = gtk_label_new(g_file_test("/.flatpak-info", G_FILE_TEST_EXISTS) ? "Downloads (~/Downloads)" : "Downloads (user/download)");
     gtk_label_set_xalign(GTK_LABEL(title), 0.0f);
     gtk_box_pack_start(GTK_BOX(box), title, FALSE, FALSE, 2);
     GtkWidget* add_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
