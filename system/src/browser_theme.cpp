@@ -104,6 +104,7 @@ void apply_ucm_policies(const BrowserApp* app, WebKitUserContentManager* ucm) {
     webkit_user_content_manager_remove_all_style_sheets(ucm);
     inject_enabled_extensions(ucm, const_cast<AppDatabase&>(app->db));
     apply_bing_and_engine_theme(app, ucm);
+    apply_bing_and_engine_theme(app, ucm);
     std::map<std::string, std::string> zap_map;
     for (const auto& z : list_zapped_elements(const_cast<AppDatabase&>(app->db))) {
         if (!zap_map[z.domain].empty()) zap_map[z.domain] += ", ";

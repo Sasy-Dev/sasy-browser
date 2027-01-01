@@ -1,3 +1,6 @@
+#include "json.hpp"
+#include <libsoup/soup.h>
+#include <cstdio>
 #include "browser.hpp"
 #include "utils.hpp"
 
@@ -152,6 +155,9 @@ static void on_cmd_entry_changed(GtkEntry* entry, gpointer user_data) {
         {"Zapper Settings", "Open info://sasy.browser/zapper.settings", [app](){ close_command_palette(app); navigate_current(app, "info://sasy.browser/zapper.settings"); }},
         {"Adblock Settings", "Open info://sasy.browser/adblock.settings", [app](){ close_command_palette(app); navigate_current(app, "info://sasy.browser/adblock.settings"); }},
     };
+    for (const auto& b : app->user_data.bookmarks) {
+        items.push_back({"★ " + b.title, b.url, [app, b](){ close_command_palette(app); navigate_current(app, b.url); }});
+    }
     for (TabSlot* s : app->tabs) {
         items.push_back({"Switch to Tab: " + s->title, s->url, [app, s](){ close_command_palette(app); select_tab_slot(app, s); }});
     }
@@ -192,6 +198,7 @@ void toggle_settings_drawer(BrowserApp* app) {
         if (auto* w = g_object_get_data(G_OBJECT(app->settings_drawer), "img-chk")) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), app->config.block_images);
         if (auto* w = g_object_get_data(G_OBJECT(app->settings_drawer), "adb-chk")) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), app->config.adblock_enabled);
         if (auto* w = g_object_get_data(G_OBJECT(app->settings_drawer), "rdr-chk")) { TabSlot* s = get_current_tab(app); gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), s && s->reader_active); }
+        if (auto* w = g_object_get_data(G_OBJECT(app->settings_drawer), "upd-chk")) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), app->config.check_updates);
         gtk_widget_set_no_show_all(app->settings_drawer, FALSE); gtk_widget_show_all(app->settings_drawer);
     }
 }
@@ -234,11 +241,203 @@ static void on_reload_clicked(GtkButton*, gpointer d) {
     }
 }
 static void on_home_clicked(GtkButton*, gpointer d) { auto* a = static_cast<BrowserApp*>(d); navigate_current(a, a->config.home_url); }
-static void on_star_clicked(GtkButton*, gpointer d) {
-    auto* a = static_cast<BrowserApp*>(d);
-    if (TabSlot* s = get_current_tab(a)) { toggle_bookmark(a->user_data, s->url, s->title); update_star_button(a); }
+struct PopNavData { BrowserApp* app; std::string url; };
+static void on_pop_nav_clicked(GtkButton*, gpointer p) {
+    auto* d = static_cast<PopNavData*>(p);
+    navigate_current(d->app, d->url);
+    GtkWidget* cp = GTK_WIDGET(g_object_get_data(G_OBJECT(d->app->star_btn), "cur-pop"));
+    if (cp) gtk_widget_destroy(cp);
+    delete d;
 }
-static void on_dl_clicked(GtkButton*, gpointer d) { auto* a = static_cast<BrowserApp*>(d); open_externally(a->downloads.download_dir, false); }
+static void on_pop_del_clicked(GtkButton*, gpointer p) {
+    auto* d = static_cast<PopNavData*>(p);
+    remove_bookmark(d->app->user_data, d->url);
+    update_star_button(d->app);
+    GtkWidget* cp = GTK_WIDGET(g_object_get_data(G_OBJECT(d->app->star_btn), "cur-pop"));
+    if (cp) gtk_widget_destroy(cp);
+    delete d;
+}
+static void on_pop_open_dl(GtkButton*, gpointer p) {
+    auto* path = static_cast<std::string*>(p);
+    open_externally(*path, false);
+    delete path;
+}
+static void show_favorites_popover(BrowserApp* app) {
+    GtkWidget* pop = gtk_popover_new(app->star_btn);
+    gtk_popover_set_position(GTK_POPOVER(pop), GTK_POS_BOTTOM);
+    GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    gtk_container_set_border_width(GTK_CONTAINER(box), 10);
+    gtk_widget_set_size_request(box, 320, -1);
+    TabSlot* s = get_current_tab(app);
+    std::string cur_url = s ? s->url : "";
+    std::string cur_title = s ? s->title : "New Tab";
+    bool is_bm = is_bookmarked(app->user_data, cur_url);
+    GtkWidget* toggle_btn = gtk_button_new_with_label(is_bm ? "★ Remove current page from Favorites" : "☆ Add current page to Favorites");
+    gtk_style_context_add_class(gtk_widget_get_style_context(toggle_btn), is_bm ? "drawer-btn" : "accent-btn");
+    g_signal_connect(toggle_btn, "clicked", G_CALLBACK(+[](GtkButton*, gpointer d){
+        auto* a = static_cast<BrowserApp*>(d);
+        TabSlot* ts = get_current_tab(a);
+        if (ts) { toggle_bookmark(a->user_data, ts->url, ts->title); update_star_button(a); }
+        GtkWidget* cp = GTK_WIDGET(g_object_get_data(G_OBJECT(a->star_btn), "cur-pop"));
+        if (cp) gtk_widget_destroy(cp);
+    }), app);
+    gtk_box_pack_start(GTK_BOX(box), toggle_btn, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
+    GtkWidget* scroll = gtk_scrolled_window_new(nullptr, nullptr);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_size_request(scroll, -1, 250);
+    GtkWidget* list_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    if (app->user_data.bookmarks.empty()) {
+        GtkWidget* empty_lbl = gtk_label_new("No favorites saved yet.");
+        gtk_box_pack_start(GTK_BOX(list_box), empty_lbl, FALSE, FALSE, 8);
+    } else {
+        for (const auto& b : app->user_data.bookmarks) {
+            GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+            GtkWidget* b_btn = gtk_button_new();
+            gtk_button_set_relief(GTK_BUTTON(b_btn), GTK_RELIEF_NONE);
+            GtkWidget* b_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
+            GtkWidget* l_title = gtk_label_new(b.title.c_str());
+            gtk_label_set_xalign(GTK_LABEL(l_title), 0.0f); gtk_label_set_ellipsize(GTK_LABEL(l_title), PANGO_ELLIPSIZE_END);
+            GtkWidget* l_url = gtk_label_new(b.url.c_str());
+            gtk_label_set_xalign(GTK_LABEL(l_url), 0.0f); gtk_label_set_ellipsize(GTK_LABEL(l_url), PANGO_ELLIPSIZE_END);
+            gtk_box_pack_start(GTK_BOX(b_box), l_title, FALSE, FALSE, 0);
+            gtk_box_pack_start(GTK_BOX(b_box), l_url, FALSE, FALSE, 0);
+            gtk_container_add(GTK_CONTAINER(b_btn), b_box);
+            g_signal_connect(b_btn, "clicked", G_CALLBACK(on_pop_nav_clicked), (new PopNavData{app, b.url}));
+            GtkWidget* del_btn = gtk_button_new_with_label("×");
+            gtk_button_set_relief(GTK_BUTTON(del_btn), GTK_RELIEF_NONE);
+            g_signal_connect(del_btn, "clicked", G_CALLBACK(on_pop_del_clicked), (new PopNavData{app, b.url}));
+            gtk_box_pack_start(GTK_BOX(row), b_btn, TRUE, TRUE, 0);
+            gtk_box_pack_end(GTK_BOX(row), del_btn, FALSE, FALSE, 0);
+            gtk_box_pack_start(GTK_BOX(list_box), row, FALSE, FALSE, 0);
+        }
+    }
+    gtk_container_add(GTK_CONTAINER(scroll), list_box);
+    gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
+    gtk_container_add(GTK_CONTAINER(pop), box);
+    g_object_set_data(G_OBJECT(app->star_btn), "cur-pop", pop);
+    gtk_widget_show_all(pop);
+}
+struct PopDlCtx { BrowserApp* app; int id; };
+static void reopen_dl_pop(BrowserApp* a); 
+static void on_dl_open_folder(GtkButton*, gpointer d) {
+    auto* a = static_cast<BrowserApp*>(d);
+    gchar* fm = g_find_program_in_path("thunar");
+    if (!fm) fm = g_find_program_in_path("pcmanfm");
+    if (fm) { char* av[] = { fm, const_cast<char*>(a->downloads.download_dir.c_str()), nullptr }; g_spawn_async(nullptr, av, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, nullptr); g_free(fm); }
+    else open_externally(a->downloads.download_dir, false);
+}
+static void on_dl_start_clicked(GtkButton*, gpointer d) {
+    auto* a = static_cast<BrowserApp*>(d);
+    GtkEntry* en = GTK_ENTRY(g_object_get_data(G_OBJECT(a->dl_btn), "dl-entry"));
+    if (!en) return;
+    std::string u = trim(gtk_entry_get_text(en) ? gtk_entry_get_text(en) : "");
+    if (starts_with(u, "http://") || starts_with(u, "https://")) { start_download(a->downloads, u); update_dl_button(a); reopen_dl_pop(a); }
+}
+static void on_dl_pause_cb(GtkButton*, gpointer p) { auto* c = static_cast<PopDlCtx*>(p); pause_download(c->app->downloads, c->id); update_dl_button(c->app); reopen_dl_pop(c->app); delete c; }
+static void on_dl_resume_cb(GtkButton*, gpointer p) { auto* c = static_cast<PopDlCtx*>(p); resume_download(c->app->downloads, c->id); update_dl_button(c->app); reopen_dl_pop(c->app); delete c; }
+static void on_dl_del_cb(GtkButton*, gpointer p) { auto* c = static_cast<PopDlCtx*>(p); remove_download(c->app->downloads, c->id); update_dl_button(c->app); reopen_dl_pop(c->app); delete c; }
+static void fill_dl_list(BrowserApp* app, GtkWidget* list_box) {
+    GList* ch = gtk_container_get_children(GTK_CONTAINER(list_box));
+    for (GList* l = ch; l; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data));
+    g_list_free(ch);
+    if (app->downloads.items.empty()) {
+        gtk_box_pack_start(GTK_BOX(list_box), gtk_label_new("No downloads yet."), FALSE, FALSE, 8);
+    } else {
+        for (const auto* d : app->downloads.items) {
+            GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+            GtkWidget* info = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
+            GtkWidget* fn = gtk_label_new(d->filename.c_str());
+            gtk_label_set_xalign(GTK_LABEL(fn), 0.0f); gtk_label_set_ellipsize(GTK_LABEL(fn), PANGO_ELLIPSIZE_END);
+            std::string st_str = download_status_label(d->status) + " · " + format_bytes(d->received_bytes);
+            if (d->total_bytes > 0 && d->total_bytes >= d->received_bytes) st_str += " / " + format_bytes(d->total_bytes);
+            if (!d->error.empty()) st_str += " (" + d->error + ")";
+            GtkWidget* st_lbl = gtk_label_new(st_str.c_str());
+            gtk_label_set_xalign(GTK_LABEL(st_lbl), 0.0f); gtk_label_set_ellipsize(GTK_LABEL(st_lbl), PANGO_ELLIPSIZE_END);
+            gtk_box_pack_start(GTK_BOX(info), fn, FALSE, FALSE, 0);
+            gtk_box_pack_start(GTK_BOX(info), st_lbl, FALSE, FALSE, 0);
+            gtk_box_pack_start(GTK_BOX(row), info, TRUE, TRUE, 0);
+            if (d->status == DownloadStatus::Running) {
+                GtkWidget* pb = gtk_button_new_with_label("Pause"); gtk_button_set_relief(GTK_BUTTON(pb), GTK_RELIEF_NONE);
+                PopDlCtx* pc = new PopDlCtx{app, d->id}; g_signal_connect(pb, "clicked", G_CALLBACK(on_dl_pause_cb), pc);
+                gtk_box_pack_start(GTK_BOX(row), pb, FALSE, FALSE, 0);
+            } else if (d->status == DownloadStatus::Paused || d->status == DownloadStatus::Failed || d->status == DownloadStatus::Cancelled) {
+                GtkWidget* rb = gtk_button_new_with_label("Resume"); gtk_button_set_relief(GTK_BUTTON(rb), GTK_RELIEF_NONE);
+                PopDlCtx* rc = new PopDlCtx{app, d->id}; g_signal_connect(rb, "clicked", G_CALLBACK(on_dl_resume_cb), rc);
+                gtk_box_pack_start(GTK_BOX(row), rb, FALSE, FALSE, 0);
+            } else if (d->status == DownloadStatus::Done) {
+                GtkWidget* ob = gtk_button_new_with_label("Open"); gtk_button_set_relief(GTK_BUTTON(ob), GTK_RELIEF_NONE);
+                g_signal_connect(ob, "clicked", G_CALLBACK(on_pop_open_dl), new std::string(d->dest_path));
+                gtk_box_pack_start(GTK_BOX(row), ob, FALSE, FALSE, 0);
+            }
+            GtkWidget* db = gtk_button_new_with_label("×"); gtk_button_set_relief(GTK_BUTTON(db), GTK_RELIEF_NONE);
+            PopDlCtx* dc = new PopDlCtx{app, d->id}; g_signal_connect(db, "clicked", G_CALLBACK(on_dl_del_cb), dc);
+            gtk_box_pack_start(GTK_BOX(row), db, FALSE, FALSE, 0);
+            gtk_box_pack_start(GTK_BOX(list_box), row, FALSE, FALSE, 0);
+        }
+    }
+    gtk_widget_show_all(list_box);
+}
+static gboolean on_dl_pop_tick(gpointer data) {
+    GtkWidget* pop = GTK_WIDGET(data);
+    auto* app = static_cast<BrowserApp*>(g_object_get_data(G_OBJECT(pop), "dl-app"));
+    GtkWidget* lb = GTK_WIDGET(g_object_get_data(G_OBJECT(pop), "dl-list"));
+    if (!app || !lb) return G_SOURCE_REMOVE;
+    std::string sig;
+    for (const auto* d : app->downloads.items) sig += std::to_string(d->id) + ":" + std::to_string((int)d->status) + ":" + std::to_string(d->received_bytes) + ":" + d->error + "|";
+    const char* old = static_cast<const char*>(g_object_get_data(G_OBJECT(pop), "dl-sig"));
+    if (!old || sig != old) { g_object_set_data_full(G_OBJECT(pop), "dl-sig", g_strdup(sig.c_str()), g_free); fill_dl_list(app, lb); }
+    return G_SOURCE_CONTINUE;
+}
+static void on_dl_pop_destroy(GtkWidget* pop, gpointer) {
+    guint tid = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(pop), "dl-tid"));
+    if (tid) g_source_remove(tid);
+}
+static void show_downloads_popover(BrowserApp* app) {
+    if (GtkWidget* old = GTK_WIDGET(g_object_get_data(G_OBJECT(app->dl_btn), "cur-dl-pop"))) { gtk_widget_destroy(old); g_object_set_data(G_OBJECT(app->dl_btn), "cur-dl-pop", nullptr); }
+    GtkWidget* pop = gtk_popover_new(app->dl_btn);
+    gtk_popover_set_position(GTK_POPOVER(pop), GTK_POS_BOTTOM);
+    GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    gtk_container_set_border_width(GTK_CONTAINER(box), 10);
+    gtk_widget_set_size_request(box, 350, -1);
+    GtkWidget* title = gtk_label_new("Downloads (user/download)");
+    gtk_label_set_xalign(GTK_LABEL(title), 0.0f);
+    gtk_box_pack_start(GTK_BOX(box), title, FALSE, FALSE, 2);
+    GtkWidget* add_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget* url_en = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(url_en), "https://... paste file URL");
+    gtk_style_context_add_class(gtk_widget_get_style_context(url_en), "omnibox");
+    g_object_set_data(G_OBJECT(app->dl_btn), "dl-entry", url_en);
+    GtkWidget* go_btn = gtk_button_new_with_label("Download");
+    gtk_style_context_add_class(gtk_widget_get_style_context(go_btn), "accent-btn");
+    g_signal_connect(go_btn, "clicked", G_CALLBACK(on_dl_start_clicked), app);
+    gtk_box_pack_start(GTK_BOX(add_row), url_en, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(add_row), go_btn, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), add_row, FALSE, FALSE, 2);
+    gtk_box_pack_start(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
+    GtkWidget* scroll = gtk_scrolled_window_new(nullptr, nullptr);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_size_request(scroll, -1, 220);
+    GtkWidget* list_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    fill_dl_list(app, list_box);
+    g_object_set_data(G_OBJECT(pop), "dl-app", app);
+    g_object_set_data(G_OBJECT(pop), "dl-list", list_box);
+    guint _tid = g_timeout_add(500, on_dl_pop_tick, pop);
+    g_object_set_data(G_OBJECT(pop), "dl-tid", GUINT_TO_POINTER(_tid));
+    g_signal_connect(pop, "destroy", G_CALLBACK(on_dl_pop_destroy), nullptr);
+    gtk_container_add(GTK_CONTAINER(scroll), list_box);
+    gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
+    GtkWidget* fbtn = gtk_button_new_with_label("Open Downloads Folder");
+    gtk_style_context_add_class(gtk_widget_get_style_context(fbtn), "drawer-btn");
+    g_signal_connect(fbtn, "clicked", G_CALLBACK(on_dl_open_folder), app);
+    gtk_box_pack_start(GTK_BOX(box), fbtn, FALSE, FALSE, 2);
+    gtk_container_add(GTK_CONTAINER(pop), box);
+    g_object_set_data(G_OBJECT(app->dl_btn), "cur-dl-pop", pop);
+    gtk_widget_show_all(pop);
+}
+static void reopen_dl_pop(BrowserApp* a) { show_downloads_popover(a); }
+static void on_star_clicked(GtkButton*, gpointer d) { show_favorites_popover(static_cast<BrowserApp*>(d)); }
+static void on_dl_clicked(GtkButton*, gpointer d) { show_downloads_popover(static_cast<BrowserApp*>(d)); }
 static void on_ext_clicked(GtkButton*, gpointer d) { open_external_current(static_cast<BrowserApp*>(d)); }
 static void on_inc_clicked(GtkButton*, gpointer d) { auto* a = static_cast<BrowserApp*>(d); TabSlot* s = get_current_tab(a); if (!s) return; s->incognito = !s->incognito; if (s->web_view) { const gchar* u = webkit_web_view_get_uri(s->web_view); if (u && *u) s->url = u; gtk_widget_destroy(GTK_WIDGET(s->web_view)); s->web_view = nullptr; } if (!s->incognito && a->incognito_context) { bool any = false; for (TabSlot* x : a->tabs) if (x->incognito) { any = true; break; } if (!any) { g_object_unref(a->incognito_context); a->incognito_context = nullptr; } } wake_tab(s, nullptr); sync_toolbar_for_tab(a, s); save_session_state(a); update_ram_button(a); }
 static void on_settings_clicked(GtkButton*, gpointer d) { toggle_settings_drawer(static_cast<BrowserApp*>(d)); }
@@ -271,6 +470,52 @@ static gboolean on_key_press(GtkWidget*, GdkEventKey* ev, gpointer d) {
     return FALSE;
 }
 
+static bool is_newer_ver(const std::string& lat, const std::string& cur) {
+    int l1=0,l2=0,l3=0,c1=0,c2=0,c3=0;
+    std::sscanf(lat.c_str(), "%d.%d.%d", &l1, &l2, &l3);
+    std::sscanf(cur.c_str(), "%d.%d.%d", &c1, &c2, &c3);
+    if (l1 != c1) return l1 > c1; if (l2 != c2) return l2 > c2; return l3 > c3;
+}
+static void on_upd_dl_click(GtkButton*, gpointer d) {
+    auto* a = static_cast<BrowserApp*>(d);
+    const char* u = static_cast<const char*>(g_object_get_data(G_OBJECT(a->login_bar), "upd-url"));
+    if (u && *u) create_tab(a, std::string(u), nullptr, false);
+    hide_login_prompt(a);
+}
+static void on_upd_done(GObject* src, GAsyncResult* res, gpointer d) {
+    auto* app = static_cast<BrowserApp*>(d);
+    GError* err = nullptr; GBytes* b = soup_session_send_and_read_finish(SOUP_SESSION(src), res, &err);
+    if (err) { g_error_free(err); g_object_unref(src); return; }
+    if (b && app->window && app->login_bar) {
+        gsize sz = 0; const char* dt = static_cast<const char*>(g_bytes_get_data(b, &sz));
+        JsonVal root;
+        if (dt && sz > 2 && sz < 16384 && parse_json(std::string(dt, sz), root)) {
+            std::string lat = root.get("latest") ? root.get("latest")->as_str() : "";
+            std::string url = root.get("url") ? root.get("url")->as_str() : "https://github.com/Sasy-Dev/sasy-browser/releases/latest";
+            if (!lat.empty() && is_newer_ver(lat, "1.5.0")) {
+                gtk_label_set_text(GTK_LABEL(app->login_label), ("Update available: Sasy-Browser v" + lat).c_str());
+                GList* ch = gtk_container_get_children(GTK_CONTAINER(app->login_box_actions));
+                for (GList* l = ch; l; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data)); g_list_free(ch);
+                g_object_set_data_full(G_OBJECT(app->login_bar), "upd-url", g_strdup(url.c_str()), g_free);
+                GtkWidget* ub = gtk_button_new_with_label("Download"); gtk_style_context_add_class(gtk_widget_get_style_context(ub), "accent-btn");
+                g_signal_connect(ub, "clicked", G_CALLBACK(on_upd_dl_click), app);
+                GtkWidget* cb = make_icon_btn("✕", "Dismiss"); g_signal_connect(cb, "clicked", G_CALLBACK(on_hide_login_clicked), app);
+                gtk_box_pack_start(GTK_BOX(app->login_box_actions), ub, FALSE, FALSE, 0); gtk_box_pack_start(GTK_BOX(app->login_box_actions), cb, FALSE, FALSE, 0);
+                gtk_widget_set_no_show_all(app->login_bar, FALSE); gtk_widget_show_all(app->login_bar);
+            }
+        }
+    }
+    if (b) g_bytes_unref(b); g_object_unref(src);
+}
+static gboolean start_update_check_once(gpointer d) {
+    auto* app = static_cast<BrowserApp*>(d);
+    if (!app || !app->config.check_updates) return G_SOURCE_REMOVE;
+    SoupSession* s = soup_session_new(); soup_session_set_timeout(s, 5);
+    SoupMessage* m = soup_message_new("GET", "https://raw.githubusercontent.com/Sasy-Dev/sasy-browser/main/version.json");
+    if (!m) { g_object_unref(s); return G_SOURCE_REMOVE; }
+    soup_session_send_and_read_async(s, m, G_PRIORITY_LOW, nullptr, on_upd_done, app); g_object_unref(m);
+    return G_SOURCE_REMOVE;
+}
 void build_browser_window(BrowserApp* app) {
     app->css_provider = gtk_css_provider_new();
     gtk_style_context_add_provider_for_screen(
@@ -449,6 +694,11 @@ void build_browser_window(BrowserApp* app) {
     gtk_box_pack_start(GTK_BOX(sd_inner), adb_chk, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(sd_inner), nojit_chk, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(sd_inner), rdr_chk, FALSE, FALSE, 0);
+    GtkWidget* upd_chk = gtk_check_button_new_with_label("Check for Updates");
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(upd_chk), app->config.check_updates);
+    g_signal_connect(upd_chk, "toggled", G_CALLBACK(+[](GtkToggleButton* b, gpointer d){ auto* a = static_cast<BrowserApp*>(d); bool v = gtk_toggle_button_get_active(b); if (v != a->config.check_updates) { a->config.check_updates = v; save_config(a->config, a->config_path); } }), app);
+    g_object_set_data(G_OBJECT(app->settings_drawer), "upd-chk", upd_chk);
+    gtk_box_pack_start(GTK_BOX(sd_inner), upd_chk, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(sd_inner), zap_btn, FALSE, FALSE, 2);
     gtk_box_pack_start(GTK_BOX(sd_inner), clr_btn, FALSE, FALSE, 2);
     gtk_box_pack_start(GTK_BOX(sd_inner), info_btn, FALSE, FALSE, 2);
@@ -470,6 +720,7 @@ void build_browser_window(BrowserApp* app) {
     update_dl_button(app);
     update_ram_button(app);
     app->ram_timer_id = g_timeout_add_seconds(3, on_ram_timer, app);
+    if (app->config.check_updates) g_timeout_add_seconds(2, start_update_check_once, app);
 
     g_signal_connect(app->window, "destroy", G_CALLBACK(gtk_main_quit), nullptr);
     g_signal_connect(app->window, "key-press-event", G_CALLBACK(on_key_press), app);

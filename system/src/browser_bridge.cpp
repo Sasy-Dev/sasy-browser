@@ -44,12 +44,6 @@ void on_script_message(WebKitUserContentManager*, WebKitJavascriptResult* js_res
     auto p = parse_kv_payload(raw); g_free(raw);
     std::string act = p["action"];
 
-    if (act == "prompt_save_login" && !slot->incognito) {
-        std::string o = p["origin"], u = p["u"], pass = p["p"], eu, ep;
-        std::string m = app->config.pin_hash.empty() ? "default_master_key" : app->config.pin_hash;
-        if (!get_login(app->db, m, o, eu, ep) || eu != u || ep != pass) show_save_login_prompt(app, o, u, pass);
-        return;
-    }
     if (act == "zap_add" && (starts_with(cur, "http://") || starts_with(cur, "https://"))) {
         add_zapped_element(app->db, p["domain"], p["selector"]);
         apply_policies_all_tabs(app);
@@ -58,6 +52,7 @@ void on_script_message(WebKitUserContentManager*, WebKitJavascriptResult* js_res
     if (!starts_with(cur, "info://")) return;
 
     if (act == "zap_remove") { remove_zapped_element(app->db, p["domain"], p["selector"]); apply_policies_all_tabs(app); webkit_web_view_reload(view); return; }
+    if (act == "zap_clear_domain") { clear_zapped_for_domain(app->db, p["domain"]); apply_policies_all_tabs(app); webkit_web_view_reload(view); return; }
     if (act == "zap_clear_all") { clear_zapped_elements(app->db); apply_policies_all_tabs(app); webkit_web_view_reload(view); return; }
     if (act == "adblock_toggle") { app->config.adblock_enabled = !app->config.adblock_enabled; save_config(app->config, app->config_path); apply_policies_all_tabs(app); webkit_web_view_reload(view); return; }
     if (act == "adblock_wl_add") { set_domain_whitelisted(app->db, p["domain"], true); apply_policies_all_tabs(app); webkit_web_view_reload(view); return; }

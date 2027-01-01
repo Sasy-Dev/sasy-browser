@@ -29,3 +29,4 @@ void add_zapped_element(AppDatabase& db, const std::string& domain, const std::s
 void remove_zapped_element(AppDatabase& db, const std::string& domain, const std::string& selector);
 void clear_zapped_elements(AppDatabase& db);
 std::vector<ZappedRule> list_zapped_elements(AppDatabase& db);
+void clear_zapped_for_domain(AppDatabase& db, const std::string& domain);

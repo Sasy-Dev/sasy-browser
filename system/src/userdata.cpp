@@ -23,8 +23,15 @@ static bool is_valid_trackable_url(const std::string& url) {
     return starts_with(url, "http://") || starts_with(url, "https://");
 }
 
+static void sync_favorites_txt(const UserData& data) {
+    if (!data.db || data.db->path.empty()) return;
+    std::string p = get_user_data_dir() + "/favorites.txt", out;
+    for (const auto& b : data.bookmarks) out += b.url + "\t" + b.title + "\n";
+    g_file_set_contents(p.c_str(), out.c_str(), static_cast<gssize>(out.size()), nullptr);
+}
 static void reload_caches(UserData& data) {
     data.bookmarks.clear();
+    sync_favorites_txt(data);
     data.history.clear();
     if (!data.db || !data.db->handle) return;
 
@@ -107,6 +114,7 @@ void load_user_data(UserData& data, AppDatabase& db) {
     data.history_path = db.path;
     migrate_legacy_tsv(data);
     reload_caches(data);
+    sync_favorites_txt(data);
 }
 
 void save_bookmarks(const UserData&) {
@@ -143,6 +151,7 @@ void add_or_update_bookmark(UserData& data, const std::string& raw_url, const st
         sqlite3_finalize(stmt);
     }
     reload_caches(data);
+    sync_favorites_txt(data);
 }
 
 bool remove_bookmark(UserData& data, const std::string& url) {
@@ -156,6 +165,7 @@ bool remove_bookmark(UserData& data, const std::string& url) {
         sqlite3_finalize(stmt);
     }
     reload_caches(data);
+    sync_favorites_txt(data);
     return changes > 0;
 }
 
@@ -173,6 +183,7 @@ void clear_bookmarks(UserData& data) {
     if (!data.db || !data.db->handle) return;
     db_exec(*data.db, "DELETE FROM bookmarks;");
     data.bookmarks.clear();
+    sync_favorites_txt(data);
 }
 
 std::vector<BookmarkEntry> search_bookmarks(const UserData& data, const std::string& raw_query) {
@@ -215,6 +226,7 @@ void record_history(UserData& data, const std::string& raw_url, const std::strin
         sqlite3_finalize(stmt);
     }
     reload_caches(data);
+    sync_favorites_txt(data);
 }
 
 bool remove_history_entry(UserData& data, const std::string& url) {
@@ -228,6 +240,7 @@ bool remove_history_entry(UserData& data, const std::string& url) {
         sqlite3_finalize(stmt);
     }
     reload_caches(data);
+    sync_favorites_txt(data);
     return changes > 0;
 }
 

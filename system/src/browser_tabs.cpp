@@ -10,9 +10,6 @@ static const GtkTargetEntry kTabDragTargets[] = {
     { const_cast<char*>("SASYBROWSER_TAB_PTR"), GTK_TARGET_SAME_APP, 0 }
 };
 
-static std::string get_master_key(const BrowserApp* app) {
-    return app->config.pin_hash.empty() ? "default_master_key" : app->config.pin_hash;
-}
 
 static void apply_tab_policies(BrowserApp* app, WebKitWebView* view, const std::string& url) {
     if (!app || !view) return;
@@ -256,25 +253,7 @@ void toggle_mini_mode(BrowserApp* app) {
     update_ram_button(app);
 }
 
-static void autofill_webkit_page(BrowserApp* app, WebKitWebView* view) {
-    if (app->config.mini_mode) return;
-    const gchar* raw = webkit_web_view_get_uri(view);
-    if (!raw || (!starts_with(raw, "http://") && !starts_with(raw, "https://"))) return;
-    std::string origin = get_origin_from_url(raw);
-    auto logins = get_logins_for_origin(app->db, get_master_key(app), origin);
-    if (logins.empty()) return;
-    if (logins.size() == 1) {
-        std::string js =
-            "(function(){var u=\"" + json_escape(logins[0].username) + "\",p=\"" + json_escape(logins[0].password) + "\";"
-            "var pws=document.querySelectorAll('input[type=\"password\"]');if(!pws.length)return;"
-            "pws.forEach(function(x){if(!x.value){x.value=p;x.dispatchEvent(new Event('input',{bubbles:true}));}});"
-            "var us=document.querySelectorAll('input[type=\"email\"],input[name*=\"user\" i],input[name*=\"mail\" i],input[name*=\"login\" i],input[autocomplete=\"username\"]');"
-            "if(us.length&&!us[0].value){us[0].value=u;us[0].dispatchEvent(new Event('input',{bubbles:true}));}})();";
-        webkit_web_view_evaluate_javascript(view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
-    } else {
-        show_choose_profile_prompt(app, origin, logins);
-    }
-}
+static void autofill_webkit_page(BrowserApp*, WebKitWebView*) {}
 
 static gboolean on_load_failed(WebKitWebView* view, WebKitLoadEvent, gchar* failing_uri, GError* error, gpointer user_data) {
     auto* slot = static_cast<TabSlot*>(user_data);
@@ -464,6 +443,17 @@ static gboolean on_webview_context_menu(WebKitWebView* view, WebKitContextMenu* 
             GSimpleAction* a = g_simple_action_new("sasy-dl", nullptr);
             g_signal_connect(a, "activate", G_CALLBACK(on_wk_ctx_dl), slot);
             webkit_context_menu_append(menu, webkit_context_menu_item_new_from_gaction(G_ACTION(a), "Download Link", nullptr));
+            g_object_unref(a);
+            GSimpleAction* za = g_simple_action_new("sasy-zap", nullptr);
+            g_signal_connect(za, "activate", G_CALLBACK(+[](GSimpleAction*, GVariant*, gpointer d){ trigger_element_zapper(static_cast<TabSlot*>(d)->app); }), slot);
+            webkit_context_menu_append(menu, webkit_context_menu_item_new_from_gaction(G_ACTION(za), "Zap Element", nullptr));
+            g_object_unref(za);
+            GSimpleAction* aa = g_simple_action_new("sasy-adb", nullptr);
+            g_signal_connect(aa, "activate", G_CALLBACK(+[](GSimpleAction*, GVariant*, gpointer d){ auto* s = static_cast<TabSlot*>(d); std::string dom = extract_domain(s->url); if (!dom.empty()) { bool wl = is_domain_whitelisted(s->app->db, dom); set_domain_whitelisted(s->app->db, dom, !wl); apply_policies_all_tabs(s->app); if (s->web_view) webkit_web_view_reload(s->web_view); } }), slot);
+            std::string d_cur = extract_domain(slot->url);
+            bool is_wl = !d_cur.empty() && is_domain_whitelisted(slot->app->db, d_cur);
+            webkit_context_menu_append(menu, webkit_context_menu_item_new_from_gaction(G_ACTION(aa), is_wl ? "Resume Adblock on this site" : "Pause Adblock on this site", nullptr));
+            g_object_unref(aa); return FALSE;
             g_object_unref(a);
         }
     }
@@ -723,7 +713,7 @@ void trigger_element_zapper(BrowserApp* app) {
         "window.__sasyStopZap=stop;function kd(e){if(e.key==='Escape'){e.preventDefault();e.stopPropagation();stop();}}"
         "function ck(e){e.preventDefault();e.stopPropagation();var tg=cur||document.elementFromPoint(e.clientX,e.clientY);"
         "if(!tg||tg===document.body||tg===document.documentElement){stop();return;}var s=sel(tg);tg.style.setProperty('display','none','important');stop();"
-        "if(s)window.webkit.messageHandlers.sasy.postMessage('action=zap_add&domain='+encodeURIComponent(location.hostname)+'&selector='+encodeURIComponent(s));}"
+        "if(s){window.webkit.messageHandlers.sasy.postMessage('action=zap_add&domain='+encodeURIComponent(location.hostname)+'&selector='+encodeURIComponent(s));var ut=document.createElement('div');ut.style.cssText='position:fixed;bottom:20px;right:20px;z-index:2147483647;background:#16161a;color:#f1f3f4;border:1px solid #2e2e36;padding:10px 14px;border-radius:999px;font:600 13px sans-serif;display:flex;gap:10px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,0.45);';var ub=document.createElement('button');ub.textContent='Undo';ub.style.cssText='background:#8ab4f8;color:#0b0b0d;border:none;border-radius:999px;padding:4px 12px;font-weight:700;cursor:pointer;';ub.onclick=function(){tg.style.display='';window.webkit.messageHandlers.sasy.postMessage('action=zap_remove&domain='+encodeURIComponent(location.hostname)+'&selector='+encodeURIComponent(s));if(ut.parentNode)ut.parentNode.removeChild(ut);};ut.textContent='Element zapped ';ut.appendChild(ub);document.documentElement.appendChild(ut);setTimeout(function(){if(ut.parentNode)ut.parentNode.removeChild(ut);},4500);}}"
         "document.addEventListener('mousemove',mv,true);document.addEventListener('click',ck,true);document.addEventListener('keydown',kd,true);})();";
     webkit_web_view_evaluate_javascript(view, kZapJs, -1, nullptr, nullptr, nullptr, nullptr, nullptr);
 }

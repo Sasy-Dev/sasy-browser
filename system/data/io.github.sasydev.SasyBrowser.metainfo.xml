@@ -43,6 +43,15 @@
   </screenshots>
 
   <releases>
+    <release version="1.5.0" date="2027-01-01">
+      <description><ul>
+        <li>Split repository layout into system/ and local user/ data directory</li>
+        <li>Added global silent sasy-browser command installed to $BIN</li>
+        <li>Added native GTK3 Favorites and live-updating Downloads popovers</li>
+        <li>Upgraded Element Zapper v2.0 (right-click, Undo toast, per-domain Clear All Zaps)</li>
+        <li>Added optional non-blocking GitHub Update Checker and per-site Adblock toggle</li>
+      </ul></description>
+    </release>
     <release version="1.4.0" date="2026-12-31">
       <description><ul>
         <li>Added Instant Element Zapper (Ctrl+E) with SQLite per-domain persistence and uncheck manager</li>

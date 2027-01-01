@@ -1,3 +1,4 @@
+#include <map>
 #include "browser.hpp"
 #include "utils.hpp"
 
@@ -32,7 +33,7 @@ std::string render_info_sasy_page(BrowserApp* app, const std::string& uri) {
             "<div class='box'><b>Zero Persistent Cookies</b><br><span class='m'>Wipes cookies on startup, tab close, and exit so websites cannot track you across sessions.</span></div>"
             "<div class='box'><b>Reader View</b><br><span class='m'>Strips sidebars, navigation bars, and clutter from the current article for clean reading.</span></div>"
             "<div class='box'><b>Zap Element (Ctrl+E)</b><br><span class='m'>Hover over any cookie banner, popup, or box and click it to hide it permanently on that domain (works even in Mini Mode).</span></div>"
-            "<div class='box'><b>Clear Cache (Free RAM)</b><br><span class='m'>Immediately purges decoded WebKit caches from RAM without closing your active tab.</span></div>"
+            "<div class='box'><b>Check for Updates</b><br><span class='m'>Optional async check against GitHub version.json (silent if offline).</span></div><div class='box'><b>Clear Cache (Free RAM)</b><br><span class='m'>Immediately purges decoded WebKit caches from RAM without closing your active tab.</span></div>"
             "</div></div>"
             "<div class='c'><h2>Shortcuts &amp; Built-in Tricks</h2><p class='m'>"
             "<code>Ctrl+L</code> Address Bar &middot; <code>Ctrl+T</code> New Tab &middot; <code>Ctrl+W</code> Close Tab &middot; "
@@ -41,24 +42,19 @@ std::string render_info_sasy_page(BrowserApp* app, const std::string& uri) {
             "<b>Silent Tab Sleeping:</b> Background tabs automatically release their WebKit process RAM and wake back up only when clicked.</p></div>";
     } else if (path == "/zapper.settings") {
         auto zaps = list_zapped_elements(app->db);
-        std::string zap_rows;
-        if (zaps.empty()) {
-            zap_rows = "<p class='m'>No zapped elements yet. Press <code>Ctrl+E</code> (or <b>Settings &rarr; Zap Element</b>) on any website and click a banner or popup to hide it permanently.</p>";
-        } else {
-            for (const auto& z : zaps) {
-                std::string ed = html_escape(z.domain), es = html_escape(z.selector);
-                zap_rows += "<label class='row' style='cursor:pointer'><span style='display:flex;align-items:center;gap:10px;min-width:0'>"
-                            "<input type='checkbox' checked data-d='" + ed + "' data-s='" + es + "' "
-                            "onchange=\"if(!this.checked)send('zap_remove',{domain:this.dataset.d,selector:this.dataset.s})\">"
-                            "<span><strong>" + ed + "</strong> <code style='word-break:break-all'>" + es + "</code></span></span>"
-                            "<span class='m'>Hidden</span></label>";
+        std::map<std::string, std::vector<std::string>> grp;
+        for (const auto& z : zaps) grp[z.domain].push_back(z.selector);
+        std::string zap_blocks;
+        if (grp.empty()) zap_blocks = "<div class='c'><p class='m'>No zapped elements yet. Press <code>Ctrl+E</code> or right-click &rarr; <b>Zap Element</b> on any website.</p></div>";
+        else for (const auto& kv : grp) {
+            std::string ed = html_escape(kv.first), rows;
+            for (const auto& sel : kv.second) {
+                std::string es = html_escape(sel);
+                rows += "<label class='row' style='cursor:pointer'><span style='display:flex;align-items:center;gap:10px;min-width:0'><input type='checkbox' checked data-d='" + ed + "' data-s='" + es + "' onchange=\"if(!this.checked)send('zap_remove',{domain:this.dataset.d,selector:this.dataset.s})\"><code style='word-break:break-all'>" + es + "</code></span><span class='m'>Hidden</span></label>";
             }
+            zap_blocks += "<div class='c'><div style='display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px'><h3 style='margin:0'>" + ed + "</h3><button class='sec' data-d='" + ed + "' onclick=\"send('zap_clear_domain',{domain:this.dataset.d})\">Clear All Zaps</button></div>" + rows + "</div>";
         }
-        body =
-            "<div class='c'><div style='display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px'>"
-            "<h2 style='margin:0'>Zapped Sites &amp; Elements (" + std::to_string(zaps.size()) + ")</h2>"
-            "<button class='sec' onclick=\"send('zap_clear_all')\">Clear All Zaps</button></div>"
-            "<p class='m'>Uncheck any item below to restore it on that website (reload the tab after unchecking):</p>" + zap_rows + "</div>";
+        body = "<div class='c'><div style='display:flex;justify-content:space-between;align-items:center;gap:10px'><h2 style='margin:0'>Zapped Sites &amp; Elements (" + std::to_string(zaps.size()) + ")</h2><button class='sec' onclick=\"send('zap_clear_all')\">Clear All</button></div><p class='m'>Saved in <code>user/zapped.txt</code>. Uncheck any rule to restore it (reload the tab after).</p></div>" + zap_blocks;
     } else if (path == "/adblock.settings") {
         auto wl = get_adblock_whitelist(app->db);
         std::string wl_rows;
@@ -79,8 +75,8 @@ std::string render_info_sasy_page(BrowserApp* app, const std::string& uri) {
             "<input id='wld' type='text' placeholder='example.com'><button type='submit'>Whitelist Domain</button></form>" + wl_rows + "</div>";
     } else {
         body =
-            "<div class='c'><h1 style='margin-bottom:6px'>Sasy-Browser v1.4.0</h1>"
-            "<p class='m'>Ultra-lightweight, privacy-first desktop web browser for Linux.</p>"
+            "<div class='c'><h1 style='margin-bottom:6px'>Sasy-Browser v1.5.0</h1>"
+            "<p class='m'>Ultra-lightweight, privacy-first desktop web browser for Linux. Happy 2027! 🎉</p>"
             "<div class='grid' style='margin-top:14px'>"
             "<div class='box'><b>Engine</b><br><span class='m'>WebKit2GTK 4.1 &middot; GTK3</span></div>"
             "<div class='box'><b>Language &amp; Storage</b><br><span class='m'>C++17 &middot; SQLite3 WAL &middot; OpenSSL</span></div>"

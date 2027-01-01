@@ -11,6 +11,7 @@ struct BrowserConfig {
     bool mini_mode = false;
     bool block_images = false;
     bool zero_cookies = false;
+    bool check_updates = true;
     bool adblock_enabled = true;
     bool restore_session = true;
 
@@ -36,6 +37,7 @@ struct BrowserConfig {
 
 std::string get_config_dir();
 std::string get_config_file_path();
+std::string get_user_data_dir();
 void load_config(BrowserConfig& config, std::string& out_path);
 void save_config(const BrowserConfig& config, const std::string& path);
 

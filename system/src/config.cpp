@@ -45,6 +45,7 @@ void load_config(BrowserConfig& c, std::string& out_path) {
         c.low_ram_jit = get_key_bool(kf, "General", "low_ram_jit", c.low_ram_jit);
         c.block_images = get_key_bool(kf, "General", "block_images", c.block_images);
         c.zero_cookies = get_key_bool(kf, "General", "zero_cookies", c.zero_cookies);
+        c.check_updates = get_key_bool(kf, "General", "check_updates", c.check_updates);
 
         c.pin_salt = get_key_string(kf, "Account", "pin_salt", c.pin_salt);
         c.pin_hash = get_key_string(kf, "Account", "pin_hash", c.pin_hash);
@@ -65,6 +66,7 @@ void save_config(const BrowserConfig& c, const std::string& path) {
     g_key_file_set_boolean(kf, "General", "low_ram_jit", c.low_ram_jit ? TRUE : FALSE);
     g_key_file_set_boolean(kf, "General", "block_images", c.block_images ? TRUE : FALSE);
     g_key_file_set_boolean(kf, "General", "zero_cookies", c.zero_cookies ? TRUE : FALSE);
+    g_key_file_set_boolean(kf, "General", "check_updates", c.check_updates ? TRUE : FALSE);
 
     g_key_file_set_string(kf, "Account", "pin_salt", c.pin_salt.c_str());
     g_key_file_set_string(kf, "Account", "pin_hash", c.pin_hash.c_str());
@@ -129,4 +131,28 @@ std::string extract_domain(const std::string& uri) {
     host = to_lower(trim(host));
     if (starts_with(host, "www.")) host = host.substr(4);
     return host;
+}
+
+std::string get_user_data_dir() {
+    const char* home = g_get_home_dir();
+    if (home && *home) {
+        std::string huser = std::string(home) + "/sasy-browser/user";
+        if (g_file_test(huser.c_str(), G_FILE_TEST_IS_DIR)) return huser;
+    }
+    gchar* exe = g_file_read_link("/proc/self/exe", nullptr);
+    if (exe) {
+        gchar* bin_dir = g_path_get_dirname(exe);
+        gchar* base = g_path_get_basename(bin_dir);
+        if (g_strcmp0(base, "system") == 0) {
+            gchar* parent = g_path_get_dirname(bin_dir);
+            std::string udir = std::string(parent) + "/user";
+            g_free(parent); g_free(base); g_free(bin_dir); g_free(exe);
+            g_mkdir_with_parents(udir.c_str(), 0700);
+            return udir;
+        }
+        g_free(base); g_free(bin_dir); g_free(exe);
+    }
+    std::string fb = std::string(g_get_user_config_dir()) + "/sasy-browser/user";
+    g_mkdir_with_parents(fb.c_str(), 0700);
+    return fb;
 }

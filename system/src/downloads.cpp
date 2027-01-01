@@ -1,3 +1,4 @@
+#include "config.hpp"
 #include "notify.hpp"
 #include "downloads.hpp"
 #include "utils.hpp"
@@ -22,12 +23,9 @@ static SoupSession* get_download_session() {
 }
 
 static std::string detect_download_dir() {
-    const char* xdg_dl = g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD);
-    if (xdg_dl && *xdg_dl) { g_mkdir_with_parents(xdg_dl, 0755); return xdg_dl; }
-    const char* home = g_get_home_dir();
-    std::string fallback = std::string(home ? home : ".") + "/Downloads";
-    g_mkdir_with_parents(fallback.c_str(), 0755);
-    return fallback;
+    std::string dir = get_user_data_dir() + "/download";
+    g_mkdir_with_parents(dir.c_str(), 0700);
+    return dir;
 }
 
 static std::string sanitize_filename(std::string name) {

@@ -1,3 +1,5 @@
+#include "config.hpp"
+#include <sys/stat.h>
 #include "passwords.hpp"
 #include "utils.hpp"
 
@@ -122,6 +124,21 @@ std::string get_origin_from_url(const std::string& url) {
     return to_lower(host_end == std::string::npos ? url : url.substr(0, host_end));
 }
 
+static void sync_passwords_json(AppDatabase& db) {
+    if (!db.handle || db.path.empty()) return;
+    std::string p = get_user_data_dir() + "/passwords.json", j = "[\n";
+    sqlite3_stmt* st = nullptr; bool first = true;
+    if (sqlite3_prepare_v2(db.handle, "SELECT origin,username,password_enc,updated_at FROM logins ORDER BY origin ASC;", -1, &st, nullptr) == SQLITE_OK) {
+        while (sqlite3_step(st) == SQLITE_ROW) {
+            if (!first) j += ",\n"; first = false;
+            j += "  {\"origin\":\"" + json_escape(db_col_text(st,0)) + "\",\"username\":\"" + json_escape(db_col_text(st,1)) + "\",\"password_enc\":\"" + json_escape(db_col_text(st,2)) + "\",\"updated_at\":" + std::to_string(sqlite3_column_int64(st,3)) + "}";
+        }
+        sqlite3_finalize(st);
+    }
+    j += "\n]\n";
+    g_file_set_contents(p.c_str(), j.c_str(), static_cast<gssize>(j.size()), nullptr);
+    ::chmod(p.c_str(), 0600);
+}
 void init_password_store(AppDatabase& db) {
     db_exec(db, "CREATE TABLE IF NOT EXISTS logins ("
                 "origin TEXT NOT NULL, username TEXT NOT NULL, password_enc TEXT NOT NULL, "
@@ -144,6 +161,7 @@ bool save_login(AppDatabase& db, const std::string& master_key,
     sqlite3_bind_text(stmt, 3, enc.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_int64(stmt, 4, now);
     bool ok = (sqlite3_step(stmt) == SQLITE_DONE);
+    if (ok) sync_passwords_json(db);
     sqlite3_finalize(stmt);
     return ok;
 }
@@ -194,10 +212,14 @@ bool delete_login(AppDatabase& db, const std::string& origin, const std::string&
     sqlite3_step(stmt);
     int c = sqlite3_changes(db.handle);
     sqlite3_finalize(stmt);
+    if (c > 0) sync_passwords_json(db);
     return c > 0;
 }
 
-void clear_all_logins(AppDatabase& db) { db_exec(db, "DELETE FROM logins;"); }
+void clear_all_logins(AppDatabase& db) {
+    db_exec(db, "DELETE FROM logins;");
+    sync_passwords_json(db);
+}
 
 std::vector<LoginCredential> get_logins_for_origin(AppDatabase& db, const std::string& master_key, const std::string& origin) {
     std::vector<LoginCredential> list;

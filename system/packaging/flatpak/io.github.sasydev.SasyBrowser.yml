@@ -28,3 +28,6 @@ modules:
           - .flatpak-builder
           - flatpak_app
           - repo
+          - user
+          - sasy-browser
+          - run_tests

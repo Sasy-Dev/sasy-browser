@@ -24,7 +24,7 @@ int get_site_zoom(AppDatabase& db, const std::string& url, int fallback_pct) {
     if (sqlite3_prepare_v2(db.handle, "SELECT zoom_pct FROM site_zoom WHERE domain=?;", -1, &stmt, nullptr) == SQLITE_OK) {
         sqlite3_bind_text(stmt, 1, domain.c_str(), -1, SQLITE_TRANSIENT);
         if (sqlite3_step(stmt) == SQLITE_ROW) result = std::clamp(sqlite3_column_int(stmt, 0), 60, 220);
-        sqlite3_finalize(stmt);
+        sqlite3_finalize(stmt); if (db.path.size()) { std::string _p=get_user_data_dir()+"/zapped.txt",_o; for(const auto& _z:list_zapped_elements(db)) _o+=_z.domain+"\t"+_z.selector+"\n"; g_file_set_contents(_p.c_str(),_o.c_str(),static_cast<gssize>(_o.size()),nullptr); }
     }
     return result;
 }
@@ -40,7 +40,7 @@ void set_site_zoom(AppDatabase& db, const std::string& url, int zoom_pct) {
         sqlite3_bind_text(stmt, 1, domain.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_int(stmt, 2, std::clamp(zoom_pct, 60, 220));
         sqlite3_step(stmt);
-        sqlite3_finalize(stmt);
+        sqlite3_finalize(stmt); if (db.path.size()) { std::string _p=get_user_data_dir()+"/zapped.txt",_o; for(const auto& _z:list_zapped_elements(db)) _o+=_z.domain+"\t"+_z.selector+"\n"; g_file_set_contents(_p.c_str(),_o.c_str(),static_cast<gssize>(_o.size()),nullptr); }
     }
 }
 
@@ -53,7 +53,7 @@ int get_site_permission(AppDatabase& db, const std::string& origin, const std::s
         sqlite3_bind_text(stmt, 1, origin.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(stmt, 2, perm_type.c_str(), -1, SQLITE_TRANSIENT);
         if (sqlite3_step(stmt) == SQLITE_ROW) res = sqlite3_column_int(stmt, 0) ? 1 : 0;
-        sqlite3_finalize(stmt);
+        sqlite3_finalize(stmt); if (db.path.size()) { std::string _p=get_user_data_dir()+"/zapped.txt",_o; for(const auto& _z:list_zapped_elements(db)) _o+=_z.domain+"\t"+_z.selector+"\n"; g_file_set_contents(_p.c_str(),_o.c_str(),static_cast<gssize>(_o.size()),nullptr); }
     }
     return res;
 }
@@ -68,7 +68,7 @@ void set_site_permission(AppDatabase& db, const std::string& origin, const std::
         sqlite3_bind_text(stmt, 2, perm_type.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_int(stmt, 3, allow ? 1 : 0);
         sqlite3_step(stmt);
-        sqlite3_finalize(stmt);
+        sqlite3_finalize(stmt); if (db.path.size()) { std::string _p=get_user_data_dir()+"/zapped.txt",_o; for(const auto& _z:list_zapped_elements(db)) _o+=_z.domain+"\t"+_z.selector+"\n"; g_file_set_contents(_p.c_str(),_o.c_str(),static_cast<gssize>(_o.size()),nullptr); }
     }
 }
 
@@ -82,7 +82,7 @@ std::vector<SitePermissionRow> list_site_permissions(AppDatabase& db) {
         while (sqlite3_step(stmt) == SQLITE_ROW) {
             out.push_back({db_col_text(stmt, 0), db_col_text(stmt, 1), sqlite3_column_int(stmt, 2) != 0});
         }
-        sqlite3_finalize(stmt);
+        sqlite3_finalize(stmt); if (db.path.size()) { std::string _p=get_user_data_dir()+"/zapped.txt",_o; for(const auto& _z:list_zapped_elements(db)) _o+=_z.domain+"\t"+_z.selector+"\n"; g_file_set_contents(_p.c_str(),_o.c_str(),static_cast<gssize>(_o.size()),nullptr); }
     }
     return out;
 }
@@ -95,7 +95,7 @@ void delete_site_permission(AppDatabase& db, const std::string& origin, const st
         sqlite3_bind_text(stmt, 1, origin.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(stmt, 2, perm_type.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_step(stmt);
-        sqlite3_finalize(stmt);
+        sqlite3_finalize(stmt); if (db.path.size()) { std::string _p=get_user_data_dir()+"/zapped.txt",_o; for(const auto& _z:list_zapped_elements(db)) _o+=_z.domain+"\t"+_z.selector+"\n"; g_file_set_contents(_p.c_str(),_o.c_str(),static_cast<gssize>(_o.size()),nullptr); }
     }
 }
 
@@ -108,7 +108,7 @@ double get_scroll_y(AppDatabase& db, const std::string& url) {
     if (sqlite3_prepare_v2(db.handle, "SELECT scroll_y FROM scroll_positions WHERE url=?;", -1, &stmt, nullptr) == SQLITE_OK) {
         sqlite3_bind_text(stmt, 1, url.c_str(), -1, SQLITE_TRANSIENT);
         if (sqlite3_step(stmt) == SQLITE_ROW) y = sqlite3_column_double(stmt, 0);
-        sqlite3_finalize(stmt);
+        sqlite3_finalize(stmt); if (db.path.size()) { std::string _p=get_user_data_dir()+"/zapped.txt",_o; for(const auto& _z:list_zapped_elements(db)) _o+=_z.domain+"\t"+_z.selector+"\n"; g_file_set_contents(_p.c_str(),_o.c_str(),static_cast<gssize>(_o.size()),nullptr); }
     }
     return y > 0.0 ? y : 0.0;
 }
@@ -125,7 +125,7 @@ void set_scroll_y(AppDatabase& db, const std::string& url, double y) {
         sqlite3_bind_double(stmt, 2, y);
         sqlite3_bind_int64(stmt, 3, now);
         sqlite3_step(stmt);
-        sqlite3_finalize(stmt);
+        sqlite3_finalize(stmt); if (db.path.size()) { std::string _p=get_user_data_dir()+"/zapped.txt",_o; for(const auto& _z:list_zapped_elements(db)) _o+=_z.domain+"\t"+_z.selector+"\n"; g_file_set_contents(_p.c_str(),_o.c_str(),static_cast<gssize>(_o.size()),nullptr); }
     }
 }
 
@@ -143,7 +143,7 @@ void add_zapped_element(AppDatabase& db, const std::string& raw_dom, const std::
     if (sqlite3_prepare_v2(db.handle, "INSERT OR IGNORE INTO zapped_elements(domain,selector) VALUES(?,?);", -1, &stmt, nullptr) == SQLITE_OK) {
         sqlite3_bind_text(stmt, 1, d.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(stmt, 2, s.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_step(stmt); sqlite3_finalize(stmt);
+        sqlite3_step(stmt); sqlite3_finalize(stmt); if (db.path.size()) { std::string _p=get_user_data_dir()+"/zapped.txt",_o; for(const auto& _z:list_zapped_elements(db)) _o+=_z.domain+"\t"+_z.selector+"\n"; g_file_set_contents(_p.c_str(),_o.c_str(),static_cast<gssize>(_o.size()),nullptr); }
     }
 }
 void remove_zapped_element(AppDatabase& db, const std::string& raw_dom, const std::string& selector) {
@@ -153,7 +153,7 @@ void remove_zapped_element(AppDatabase& db, const std::string& raw_dom, const st
     if (sqlite3_prepare_v2(db.handle, "DELETE FROM zapped_elements WHERE domain=? AND selector=?;", -1, &stmt, nullptr) == SQLITE_OK) {
         sqlite3_bind_text(stmt, 1, d.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(stmt, 2, selector.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_step(stmt); sqlite3_finalize(stmt);
+        sqlite3_step(stmt); sqlite3_finalize(stmt); if (db.path.size()) { std::string _p=get_user_data_dir()+"/zapped.txt",_o; for(const auto& _z:list_zapped_elements(db)) _o+=_z.domain+"\t"+_z.selector+"\n"; g_file_set_contents(_p.c_str(),_o.c_str(),static_cast<gssize>(_o.size()),nullptr); }
     }
 }
 void clear_zapped_elements(AppDatabase& db) { db_exec(db, "DELETE FROM zapped_elements;"); }
@@ -163,7 +163,23 @@ std::vector<ZappedRule> list_zapped_elements(AppDatabase& db) {
     sqlite3_stmt* stmt = nullptr;
     if (sqlite3_prepare_v2(db.handle, "SELECT domain,selector FROM zapped_elements ORDER BY domain ASC, selector ASC;", -1, &stmt, nullptr) == SQLITE_OK) {
         while (sqlite3_step(stmt) == SQLITE_ROW) out.push_back({db_col_text(stmt, 0), db_col_text(stmt, 1)});
-        sqlite3_finalize(stmt);
+        sqlite3_finalize(stmt); if (db.path.size()) { std::string _p=get_user_data_dir()+"/zapped.txt",_o; for(const auto& _z:list_zapped_elements(db)) _o+=_z.domain+"\t"+_z.selector+"\n"; g_file_set_contents(_p.c_str(),_o.c_str(),static_cast<gssize>(_o.size()),nullptr); }
     }
     return out;
+}
+static void sync_zapped_txt(AppDatabase& db) {
+    if (!db.handle || db.path.empty()) return;
+    std::string p = get_user_data_dir() + "/zapped.txt", out;
+    for (const auto& z : list_zapped_elements(db)) out += z.domain + "\t" + z.selector + "\n";
+    g_file_set_contents(p.c_str(), out.c_str(), static_cast<gssize>(out.size()), nullptr);
+}
+void clear_zapped_for_domain(AppDatabase& db, const std::string& raw_dom) {
+    if (!db.handle) return;
+    std::string d = norm_zap_dom(raw_dom);
+    sqlite3_stmt* st = nullptr;
+    if (sqlite3_prepare_v2(db.handle, "DELETE FROM zapped_elements WHERE domain=?;", -1, &st, nullptr) == SQLITE_OK) {
+        sqlite3_bind_text(st, 1, d.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_step(st); sqlite3_finalize(st);
+    }
+    sync_zapped_txt(db);
 }
