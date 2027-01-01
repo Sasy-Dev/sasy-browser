@@ -1,6 +1,6 @@
 # Sasy-Browser (v1.5.0)
 
-<p align="center"><img src="data/screenshot.png" alt="Sasy-Browser Screenshot" width="850"></p>
+<p align="center"><img src="system/data/screenshot.png" alt="Sasy-Browser Screenshot" width="850"></p>
 
 An ultra-lightweight, privacy-first desktop web browser for Linux (and Termux/X11) written in **C++17** (`GTK3`, `WebKit2GTK 4.1`, `libsoup-3.0`, `SQLite3`, `OpenSSL`). Happy 2027!
 
