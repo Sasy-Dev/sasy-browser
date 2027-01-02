@@ -143,7 +143,10 @@ void apply_ucm_policies(const BrowserApp* app, WebKitUserContentManager* ucm) {
 
 void apply_policies_all_tabs(const BrowserApp* app) {
     for (TabSlot* slot : app->tabs) {
-        if (slot->web_view) {
+        if (slot->mini_view) {
+            slot->mini_view->block_images = app->config.block_images;
+            mini_view_set_theme(slot->mini_view, is_light_theme(app->config));
+        } else if (slot->web_view) {
             WebKitUserContentManager* ucm = webkit_web_view_get_user_content_manager(slot->web_view);
             apply_ucm_policies(app, ucm);
             std::string dom = extract_domain(slot->url);
@@ -151,11 +154,11 @@ void apply_policies_all_tabs(const BrowserApp* app) {
             apply_content_filters(app->filters, ucm, app->config.adblock_enabled && !wl, app->config.mini_mode);
             apply_webview_background(app, slot->web_view);
             if (WebKitSettings* st = webkit_web_view_get_settings(slot->web_view)) {
-                bool ajs = !app->config.mini_mode || starts_with(slot->url, "info://");
+                bool ajs = !app->config.disable_js || starts_with(slot->url, "info://");
                 webkit_settings_set_enable_javascript(st, ajs);
                 webkit_settings_set_enable_javascript_markup(st, ajs);
-                webkit_settings_set_enable_webaudio(st, !app->config.mini_mode);
-                webkit_settings_set_enable_encrypted_media(st, !app->config.mini_mode);
+                webkit_settings_set_enable_webaudio(st, TRUE);
+                webkit_settings_set_enable_encrypted_media(st, TRUE);
                 webkit_settings_set_auto_load_images(st, !app->config.block_images || starts_with(slot->url, "info://"));
             }
             update_tab_label(slot);

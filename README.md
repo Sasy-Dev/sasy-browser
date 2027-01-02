@@ -1,4 +1,4 @@
-# Sasy-Browser (v1.5.0)
+# Sasy-Browser (v1.5.1)
 
 <p align="center"><img src="system/data/screenshot.png" alt="Sasy-Browser Screenshot" width="850"></p>
 
@@ -12,7 +12,7 @@ An ultra-lightweight, privacy-first desktop web browser for Linux (and Termux/X1
 - `user/` — Local user data (git-ignored; never pushed to GitHub): `download/`, `favorites.txt`, `zapped.txt`.  
   *(When installed system-wide or via Flatpak, falls back to `~/.config/sasy-browser/user/`, while Flatpak downloads go directly to `~/Downloads`.)*
 
-## Key Features (v1.5.0)
+## Key Features (v1.5.1)
 
 - **Global Silent Launcher:** `build.sh` installs `sasy-browser` into `$BIN` (`$PREFIX/bin` on Termux, or `/usr/local/bin` / `/bin` / `~/.local/bin` on Linux). Running `sasy-browser` detaches silently and returns to your prompt immediately.
 - **Low-RAM Engineering:** Live multi-process **Real PSS** monitor (`/proc/<pid>/smaps_rollup`), **Silent Tab Sleeping**, optional **Low-RAM No-JIT** (`JSC_useJIT=0`), **Mini Mode** (No-JS, blocks scripts/fonts/media), **Block Images**, **720p viewport cap**, and **Clear Cache**.

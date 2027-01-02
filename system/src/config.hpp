@@ -9,6 +9,7 @@ struct BrowserConfig {
     std::string custom_search = "https://www.bing.com/search?q=%s";
     std::string theme = "black";
     bool mini_mode = false;
+    bool disable_js = false;
     bool block_images = false;
     bool zero_cookies = false;
     bool check_updates = true;

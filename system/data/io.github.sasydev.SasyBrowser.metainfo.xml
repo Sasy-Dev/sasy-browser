@@ -43,6 +43,12 @@
   </screenshots>
 
   <releases>
+    <release version="1.5.1" date="2027-01-01">
+      <description><ul>
+        <li>Added pure C++17 &amp; GTK3 Mini-Engine (zero WebKit, ~40-60 MB RAM)</li>
+        <li>Automatic WebKitWebContext teardown when Mini Mode is active on all tabs</li>
+      </ul></description>
+    </release>
     <release version="1.5.0" date="2027-01-01">
       <description><ul>
         <li>Split repository layout into system/ and local user/ data directory</li>

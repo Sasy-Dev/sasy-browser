@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(sasy-browser VERSION 1.5.0 LANGUAGES CXX)
+project(sasy-browser VERSION 1.5.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,6 +13,7 @@ pkg_check_modules(CRYPTO REQUIRED libcrypto)
 
 add_executable(sasy-browser
     src/main.cpp
+    src/mini_engine.cpp
     src/utils.cpp
     src/json.cpp
     src/config.cpp

@@ -40,6 +40,7 @@ void load_config(BrowserConfig& c, std::string& out_path) {
         std::string saved_theme = get_key_string(kf, "General", "theme", c.theme);
         c.theme = (saved_theme == "light" || saved_theme == "white") ? "white" : "black";
         c.mini_mode = get_key_bool(kf, "General", "mini_mode", c.mini_mode);
+        c.disable_js = get_key_bool(kf, "General", "disable_js", c.disable_js);
         c.adblock_enabled = get_key_bool(kf, "General", "adblock_enabled", c.adblock_enabled);
         c.restore_session = get_key_bool(kf, "General", "restore_session", c.restore_session);
         c.low_ram_jit = get_key_bool(kf, "General", "low_ram_jit", c.low_ram_jit);
@@ -61,6 +62,7 @@ void save_config(const BrowserConfig& c, const std::string& path) {
     g_key_file_set_string(kf, "General", "custom_search", c.custom_search.c_str());
     g_key_file_set_string(kf, "General", "theme", is_light_theme(c) ? "white" : "black");
     g_key_file_set_boolean(kf, "General", "mini_mode", c.mini_mode ? TRUE : FALSE);
+    g_key_file_set_boolean(kf, "General", "disable_js", c.disable_js ? TRUE : FALSE);
     g_key_file_set_boolean(kf, "General", "adblock_enabled", c.adblock_enabled ? TRUE : FALSE);
     g_key_file_set_boolean(kf, "General", "restore_session", c.restore_session ? TRUE : FALSE);
     g_key_file_set_boolean(kf, "General", "low_ram_jit", c.low_ram_jit ? TRUE : FALSE);

@@ -1,4 +1,6 @@
 #include "browser.hpp"
+static void sleep_tab(TabSlot* slot);
+#include "mini_engine.hpp"
 #include "utils.hpp"
 #include <algorithm>
 #include <cstring>
@@ -10,23 +12,6 @@ static const GtkTargetEntry kTabDragTargets[] = {
     { const_cast<char*>("SASYBROWSER_TAB_PTR"), GTK_TARGET_SAME_APP, 0 }
 };
 
-
-static void apply_tab_policies(BrowserApp* app, WebKitWebView* view, const std::string& url) {
-    if (!app || !view) return;
-    bool force_mini = app->config.mini_mode;
-    bool allow_js = !force_mini || starts_with(url, "info://");
-    if (WebKitSettings* st = webkit_web_view_get_settings(view)) {
-        webkit_settings_set_enable_javascript(st, allow_js ? TRUE : FALSE);
-        webkit_settings_set_enable_javascript_markup(st, allow_js ? TRUE : FALSE);
-        webkit_settings_set_enable_webaudio(st, force_mini ? FALSE : TRUE);
-        webkit_settings_set_enable_encrypted_media(st, force_mini ? FALSE : TRUE);
-        webkit_settings_set_auto_load_images(st, !app->config.block_images || starts_with(url, "info://"));
-    }
-    std::string dom = extract_domain(url);
-    bool wl = !dom.empty() && (is_domain_whitelisted(app->db, dom) || is_domain_whitelisted(app->db, "www." + dom));
-    apply_content_filters(app->filters, webkit_web_view_get_user_content_manager(view), app->config.adblock_enabled && !wl, force_mini);
-}
-
 static void apply_domain_zoom(BrowserApp* app, TabSlot* slot, const std::string& url) {
     if (!app || !slot || !slot->web_view || !starts_with(url, "http")) return;
     int z = get_site_zoom(app->db, url, 100);
@@ -34,226 +19,20 @@ static void apply_domain_zoom(BrowserApp* app, TabSlot* slot, const std::string&
     webkit_web_view_set_zoom_level(slot->web_view, z / 100.0);
 }
 
-void update_tab_label(TabSlot* slot) {
-    if (!slot || !slot->tab_label) return;
-    std::string prefix;
-    if (slot->web_view && slot->loading) prefix += "↻ ";
-    if (slot->muted) prefix += "🔇 ";
-    else if (slot->playing_audio) prefix += "🔊 ";
-    if (slot->incognito) prefix += "[INC] ";
-    gtk_label_set_text(GTK_LABEL(slot->tab_label), (prefix + (slot->title.empty() ? "New Tab" : slot->title)).c_str());
-}
-
-static void sleep_tab(TabSlot* slot) {
-    if (!slot || !slot->web_view || slot->playing_audio) return;
-    if (slot->app && slot->app->web_context)
-        webkit_web_context_clear_cache(slot->app->web_context);
-    gtk_widget_destroy(GTK_WIDGET(slot->web_view));
-    slot->web_view = nullptr;
-    update_tab_label(slot);
-#if defined(__GLIBC__)
-    malloc_trim(0);
-#endif
-}
-
-void refresh_tab_strip_active(BrowserApp* app) {
-    TabSlot* cur = get_current_tab(app);
-    int adaptive_chars = std::max(4, 14 - static_cast<int>(app->tabs.size()) / 2);
-    for (TabSlot* s : app->tabs) {
-        if (s->tab_label) gtk_label_set_width_chars(GTK_LABEL(s->tab_label), adaptive_chars);
-        if (!s->tab_pill) continue;
-        GtkStyleContext* sc = gtk_widget_get_style_context(s->tab_pill);
-        if (s == cur) gtk_style_context_add_class(sc, "tab-active");
-        else gtk_style_context_remove_class(sc, "tab-active");
-        if (s->incognito) gtk_style_context_add_class(sc, "tab-incognito");
-        else gtk_style_context_remove_class(sc, "tab-incognito");
+static void apply_tab_policies(BrowserApp* app, WebKitWebView* view, const std::string& url) {
+    if (!app || !view) return;
+    bool allow_js = !app->config.disable_js || starts_with(url, "info://");
+    if (WebKitSettings* st = webkit_web_view_get_settings(view)) {
+        webkit_settings_set_enable_javascript(st, allow_js ? TRUE : FALSE);
+        webkit_settings_set_enable_javascript_markup(st, allow_js ? TRUE : FALSE);
+        webkit_settings_set_enable_webaudio(st, TRUE);
+        webkit_settings_set_enable_encrypted_media(st, TRUE);
+        webkit_settings_set_auto_load_images(st, !app->config.block_images || starts_with(url, "info://"));
     }
+    std::string dom = extract_domain(url);
+    bool wl = !dom.empty() && (is_domain_whitelisted(app->db, dom) || is_domain_whitelisted(app->db, "www." + dom));
+    apply_content_filters(app->filters, webkit_web_view_get_user_content_manager(view), app->config.adblock_enabled && !wl, app->config.mini_mode);
 }
-
-TabSlot* get_current_tab(BrowserApp* app) {
-    if (!app->notebook) return nullptr;
-    gint p = gtk_notebook_get_current_page(GTK_NOTEBOOK(app->notebook));
-    if (p < 0) return nullptr;
-    GtkWidget* page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app->notebook), p);
-    return page ? static_cast<TabSlot*>(g_object_get_data(G_OBJECT(page), "tab-slot")) : nullptr;
-}
-
-WebKitWebView* get_current_webview(BrowserApp* app) {
-    TabSlot* s = get_current_tab(app);
-    return s ? s->web_view : nullptr;
-}
-
-void select_tab_slot(BrowserApp* app, TabSlot* slot) {
-    if (!app || !slot) return;
-    for (TabSlot* s : app->tabs) if (s != slot) sleep_tab(s);
-    if (!slot->web_view) wake_tab(slot, nullptr);
-    gint p = gtk_notebook_page_num(GTK_NOTEBOOK(app->notebook), slot->container);
-    if (p >= 0) gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook), p);
-    refresh_tab_strip_active(app);
-    update_ram_button(app);
-}
-
-void sync_toolbar_for_tab(BrowserApp* app, TabSlot* slot) {
-    if (!slot) return;
-    if (!slot->web_view && slot == get_current_tab(app)) wake_tab(slot, nullptr);
-    std::string shown_url = slot->url, shown_title = slot->title.empty() ? "New Tab" : slot->title;
-    bool can_back = false, can_fwd = false, loading = slot->loading;
-    gdouble progress = 0.0;
-
-    if (slot->web_view) {
-        const gchar* u = webkit_web_view_get_uri(slot->web_view); if (u && *u) shown_url = u;
-        const gchar* t = webkit_web_view_get_title(slot->web_view); if (t && *t) shown_title = t;
-        can_back = webkit_web_view_can_go_back(slot->web_view);
-        can_fwd = webkit_web_view_can_go_forward(slot->web_view);
-        loading = webkit_web_view_is_loading(slot->web_view);
-        progress = webkit_web_view_get_estimated_load_progress(slot->web_view);
-    }
-
-    gtk_entry_set_text(GTK_ENTRY(app->url_entry), shown_url.c_str());
-    std::string suf = slot->incognito ? " - Sasy-Browser (Incognito)" : " - Sasy-Browser";
-    gtk_window_set_title(GTK_WINDOW(app->window), (shown_title + suf).c_str());
-    gtk_widget_set_sensitive(app->back_btn, can_back);
-    gtk_widget_set_sensitive(app->forward_btn, can_fwd);
-    gtk_button_set_label(GTK_BUTTON(app->reload_btn), loading ? "✕" : "↻");
-    update_star_button(app);
-    update_mini_button(app);
-    if (app->inc_btn) {
-        gtk_button_set_label(GTK_BUTTON(app->inc_btn), slot->incognito ? "INC:ON" : "INC");
-        GtkStyleContext* isc = gtk_widget_get_style_context(app->inc_btn);
-        if (slot->incognito) gtk_style_context_add_class(isc, "inc-on");
-        else gtk_style_context_remove_class(isc, "inc-on");
-    }
-    refresh_tab_strip_active(app);
-
-    if (loading && progress < 1.0) {
-        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(app->progress_bar), progress);
-        gtk_widget_show(app->progress_bar);
-    } else {
-        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(app->progress_bar), 0.0);
-        gtk_widget_hide(app->progress_bar);
-    }
-}
-
-void navigate_current(BrowserApp* app, const std::string& raw_input) {
-    TabSlot* slot = get_current_tab(app);
-    if (!slot) return;
-    std::string target = normalize_url(raw_input, app->config);
-    slot->url = target;
-    slot->reader_active = false;
-    if (!slot->web_view) {
-        wake_tab(slot, nullptr);
-    } else {
-        apply_tab_policies(app, slot->web_view, target);
-        webkit_web_view_load_uri(slot->web_view, target.c_str());
-    }
-    if (slot->web_view) gtk_widget_grab_focus(GTK_WIDGET(slot->web_view));
-    sync_toolbar_for_tab(app, slot);
-    save_session_state(app);
-}
-
-void close_tab_slot(BrowserApp* app, TabSlot* slot) {
-    if (!app || !slot) return;
-    if (app->config.zero_cookies) clear_browser_cookies(app);
-    if (app->tabs.size() <= 1) {
-        slot->url = app->config.home_url;
-        slot->reader_active = false;
-        if (!slot->web_view) wake_tab(slot, nullptr);
-        else {
-            apply_tab_policies(app, slot->web_view, app->config.home_url);
-            webkit_web_view_load_uri(slot->web_view, app->config.home_url.c_str());
-        }
-        save_session_state(app);
-        update_ram_button(app);
-        return;
-    }
-    if (slot->tab_pill) { gtk_widget_destroy(slot->tab_pill); slot->tab_pill = nullptr; }
-    gint p = gtk_notebook_page_num(GTK_NOTEBOOK(app->notebook), slot->container);
-    app->tabs.erase(std::remove(app->tabs.begin(), app->tabs.end(), slot), app->tabs.end());
-    if (p >= 0) gtk_notebook_remove_page(GTK_NOTEBOOK(app->notebook), p);
-    delete slot;
-    if (TabSlot* cur = get_current_tab(app)) {
-        if (!cur->web_view) wake_tab(cur, nullptr);
-        sync_toolbar_for_tab(app, cur);
-    }
-    refresh_tab_strip_active(app);
-    save_session_state(app);
-    update_ram_button(app);
-}
-
-void close_other_tabs(BrowserApp* app, TabSlot* keep) {
-    if (!app || !keep) return;
-    std::vector<TabSlot*> to_close;
-    for (TabSlot* s : app->tabs) if (s != keep) to_close.push_back(s);
-    for (TabSlot* s : to_close) close_tab_slot(app, s);
-    select_tab_slot(app, keep);
-}
-
-void duplicate_tab_slot(BrowserApp* app, TabSlot* slot) {
-    if (app && slot) create_tab(app, slot->url.empty() ? app->config.home_url : slot->url, nullptr, slot->incognito);
-}
-
-void detach_tab_to_new_window(BrowserApp* app, TabSlot* slot) {
-    if (!app || !slot) return;
-    gchar* exe = g_file_read_link("/proc/self/exe", nullptr);
-    std::string bin = exe ? exe : "sasy-browser";
-    g_free(exe);
-    std::string url = slot->url.empty() ? app->config.home_url : slot->url;
-    if (slot->incognito) {
-        char* argv[] = { const_cast<char*>(bin.c_str()), const_cast<char*>("--incognito"), const_cast<char*>(url.c_str()), nullptr };
-        g_spawn_async(nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, nullptr);
-    } else {
-        char* argv[] = { const_cast<char*>(bin.c_str()), const_cast<char*>(url.c_str()), nullptr };
-        g_spawn_async(nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, nullptr);
-    }
-    if (app->tabs.size() > 1) close_tab_slot(app, slot);
-}
-
-void reorder_tab_slot(BrowserApp* app, TabSlot* dragged, TabSlot* target) {
-    if (!app || !dragged || !target || dragged == target) return;
-    auto it_d = std::find(app->tabs.begin(), app->tabs.end(), dragged);
-    auto it_t = std::find(app->tabs.begin(), app->tabs.end(), target);
-    if (it_d == app->tabs.end() || it_t == app->tabs.end()) return;
-    size_t dst_idx = static_cast<size_t>(std::distance(app->tabs.begin(), it_t));
-    app->tabs.erase(it_d);
-    if (dst_idx > app->tabs.size()) dst_idx = app->tabs.size();
-    app->tabs.insert(app->tabs.begin() + static_cast<long>(dst_idx), dragged);
-    for (size_t i = 0; i < app->tabs.size(); ++i) {
-        TabSlot* s = app->tabs[i];
-        if (s->tab_pill) gtk_box_reorder_child(GTK_BOX(app->tab_bar), s->tab_pill, static_cast<gint>(i));
-        if (s->container) gtk_notebook_reorder_child(GTK_NOTEBOOK(app->notebook), s->container, static_cast<gint>(i));
-    }
-    refresh_tab_strip_active(app);
-    save_session_state(app);
-}
-
-void zoom_current_tab(BrowserApp* app, int delta) {
-    app->zoom_pct = (delta == 0) ? 100 : std::clamp(app->zoom_pct + delta, 60, 220);
-    TabSlot* s = get_current_tab(app);
-    if (s && s->web_view) {
-        set_site_zoom(app->db, s->url, app->zoom_pct);
-        webkit_web_view_set_zoom_level(s->web_view, app->zoom_pct / 100.0);
-    }
-}
-
-void open_external_current(BrowserApp* app) {
-    TabSlot* s = get_current_tab(app);
-    if (s && (starts_with(s->url, "http://") || starts_with(s->url, "https://"))) open_externally(s->url, true);
-}
-
-void toggle_mini_mode(BrowserApp* app) {
-    app->config.mini_mode = !app->config.mini_mode;
-    save_config(app->config, app->config_path);
-    update_mini_button(app);
-    apply_policies_all_tabs(app);
-    if (app->web_context) webkit_web_context_clear_cache(app->web_context);
-    if (TabSlot* s = get_current_tab(app)) {
-        if (!s->web_view) wake_tab(s, nullptr);
-        else webkit_web_view_reload_bypass_cache(s->web_view);
-    }
-    update_ram_button(app);
-}
-
-static void autofill_webkit_page(BrowserApp*, WebKitWebView*) {}
 
 static gboolean on_load_failed(WebKitWebView* view, WebKitLoadEvent, gchar* failing_uri, GError* error, gpointer user_data) {
     auto* slot = static_cast<TabSlot*>(user_data);
@@ -273,7 +52,7 @@ static gboolean on_load_failed(WebKitWebView* view, WebKitLoadEvent, gchar* fail
         "a.s{background:" + card + ";color:" + fg + ";border:1px solid " + bdr + "}</style></head><body><div class='c'><h1>Can't reach this page</h1>"
         "<p style='color:" + muted + "'><strong>" + u + "</strong></p><p style='color:" + muted + "'>" + msg + "</p>"
         "<button onclick='location.href=\"" + u + "\"'>Retry</button><a class='s' href='javascript:history.back()'>Go Back</a>"
-        "<a class='s' href='info://home'>Home</a></div></body></html>";
+        "<a class='s' href='https://www.bing.com'>Home</a></div></body></html>";
     webkit_web_view_load_alternate_html(view, html.c_str(), failing_uri ? failing_uri : "about:blank", nullptr);
     return TRUE;
 }
@@ -300,7 +79,7 @@ static gboolean on_load_failed_tls(WebKitWebView* view, gchar* failing_uri, GTls
     return TRUE;
 }
 
-static gboolean on_web_process_crashed(WebKitWebView* view, WebKitWebProcessTerminationReason reason, gpointer user_data) {
+static gboolean on_web_process_crashed(WebKitWebView* view, WebKitWebProcessTerminationReason, gpointer user_data) {
     auto* slot = static_cast<TabSlot*>(user_data);
     if (!slot || !slot->app) return FALSE;
     slot->loading = false; update_tab_label(slot);
@@ -314,7 +93,7 @@ static gboolean on_web_process_crashed(WebKitWebView* view, WebKitWebProcessTerm
         "body{margin:0;background:" + bg + ";color:" + fg + ";font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh}"
         ".c{max-width:460px;background:" + card + ";border:1px solid " + bdr + ";border-radius:18px;padding:26px;text-align:center}"
         "button{padding:9px 20px;border-radius:999px;border:none;background:" + acc + ";color:" + btn_fg + ";font-weight:700;cursor:pointer}</style></head>"
-        "<body><div class='c'><h2>Page Unresponsive</h2><p style='color:" + muted + "'>This tab stopped responding (reason: " + std::to_string(static_cast<int>(reason)) + ").</p>"
+        "<body><div class='c'><h2>Page Unresponsive</h2><p style='color:" + muted + "'>This tab stopped responding.</p>"
         "<button onclick='location.reload()'>Reload Tab</button></div></body></html>";
     webkit_web_view_load_alternate_html(view, html.c_str(), slot->url.c_str(), nullptr);
     return TRUE;
@@ -403,8 +182,7 @@ static void on_progress_changed(WebKitWebView* view, GParamSpec*, gpointer user_
     else gtk_widget_hide(slot->app->progress_bar);
 }
 
-
-static void on_load_changed(WebKitWebView* view, WebKitLoadEvent event, gpointer user_data) {
+static void on_load_changed(WebKitWebView*, WebKitLoadEvent event, gpointer user_data) {
     auto* slot = static_cast<TabSlot*>(user_data);
     if (!slot || !slot->app) return;
     slot->loading = (event != WEBKIT_LOAD_FINISHED);
@@ -412,15 +190,6 @@ static void on_load_changed(WebKitWebView* view, WebKitLoadEvent event, gpointer
     if (event == WEBKIT_LOAD_FINISHED) {
         apply_domain_zoom(slot->app, slot, slot->url);
         update_ram_button(slot->app);
-        if (!slot->incognito && !slot->app->config.mini_mode) {
-            index_loaded_page(slot->app, view);
-            autofill_webkit_page(slot->app, view);
-            double sy = get_scroll_y(slot->app->db, slot->url);
-            if (sy > 10.0) {
-                std::string sjs = "window.scrollTo(0," + std::to_string(static_cast<int>(sy)) + ");";
-                webkit_web_view_evaluate_javascript(view, sjs.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
-            }
-        }
     }
     if (slot == get_current_tab(slot->app)) sync_toolbar_for_tab(slot->app, slot);
 }
@@ -444,18 +213,19 @@ static gboolean on_webview_context_menu(WebKitWebView* view, WebKitContextMenu* 
             g_signal_connect(a, "activate", G_CALLBACK(on_wk_ctx_dl), slot);
             webkit_context_menu_append(menu, webkit_context_menu_item_new_from_gaction(G_ACTION(a), "Download Link", nullptr));
             g_object_unref(a);
-            GSimpleAction* za = g_simple_action_new("sasy-zap", nullptr);
-            g_signal_connect(za, "activate", G_CALLBACK(+[](GSimpleAction*, GVariant*, gpointer d){ trigger_element_zapper(static_cast<TabSlot*>(d)->app); }), slot);
-            webkit_context_menu_append(menu, webkit_context_menu_item_new_from_gaction(G_ACTION(za), "Zap Element", nullptr));
-            g_object_unref(za);
-            GSimpleAction* aa = g_simple_action_new("sasy-adb", nullptr);
-            g_signal_connect(aa, "activate", G_CALLBACK(+[](GSimpleAction*, GVariant*, gpointer d){ auto* s = static_cast<TabSlot*>(d); std::string dom = extract_domain(s->url); if (!dom.empty()) { bool wl = is_domain_whitelisted(s->app->db, dom); set_domain_whitelisted(s->app->db, dom, !wl); apply_policies_all_tabs(s->app); if (s->web_view) webkit_web_view_reload(s->web_view); } }), slot);
-            std::string d_cur = extract_domain(slot->url);
-            bool is_wl = !d_cur.empty() && is_domain_whitelisted(slot->app->db, d_cur);
-            webkit_context_menu_append(menu, webkit_context_menu_item_new_from_gaction(G_ACTION(aa), is_wl ? "Resume Adblock on this site" : "Pause Adblock on this site", nullptr));
-            g_object_unref(aa); return FALSE;
-            g_object_unref(a);
         }
+    }
+    GSimpleAction* za = g_simple_action_new("sasy-zap", nullptr);
+    g_signal_connect(za, "activate", G_CALLBACK(+[](GSimpleAction*, GVariant*, gpointer d){ trigger_element_zapper(static_cast<TabSlot*>(d)->app); }), slot);
+    webkit_context_menu_append(menu, webkit_context_menu_item_new_from_gaction(G_ACTION(za), "Zap Element", nullptr));
+    g_object_unref(za);
+    std::string d_cur = extract_domain(slot->url);
+    if (!d_cur.empty()) {
+        bool is_wl = is_domain_whitelisted(slot->app->db, d_cur);
+        GSimpleAction* aa = g_simple_action_new("sasy-adb", nullptr);
+        g_signal_connect(aa, "activate", G_CALLBACK(+[](GSimpleAction*, GVariant*, gpointer d){ auto* s = static_cast<TabSlot*>(d); std::string dom = extract_domain(s->url); if (!dom.empty()) { bool wl = is_domain_whitelisted(s->app->db, dom); set_domain_whitelisted(s->app->db, dom, !wl); apply_policies_all_tabs(s->app); if (s->web_view) webkit_web_view_reload(s->web_view); } }), slot);
+        webkit_context_menu_append(menu, webkit_context_menu_item_new_from_gaction(G_ACTION(aa), is_wl ? "Resume Adblock on this site" : "Pause Adblock on this site", nullptr));
+        g_object_unref(aa);
     }
     return FALSE;
 }
@@ -479,7 +249,7 @@ static void show_tab_context_menu(TabSlot* slot, GdkEventButton* ev) {
     BrowserApp* app = slot->app;
     add("New Tab", [app]() { create_tab(app, app->config.home_url); });
     add("New Incognito Tab", [app]() { create_tab(app, app->config.home_url, nullptr, true); });
-    add("Reload Tab", [app, slot]() { select_tab_slot(app, slot); if (slot->web_view) webkit_web_view_reload(slot->web_view); });
+    add("Reload Tab", [app, slot]() { select_tab_slot(app, slot); if (slot->mini_view) mini_view_reload(slot->mini_view); else if (slot->web_view) webkit_web_view_reload(slot->web_view); });
     add("Duplicate Tab", [app, slot]() { duplicate_tab_slot(app, slot); });
     add("Sleep Tab (Free RAM)", [slot]() { sleep_tab(slot); });
     add("Move to New Window", [app, slot]() { detach_tab_to_new_window(app, slot); });
@@ -510,6 +280,223 @@ static void on_tab_drag_recv(GtkWidget*, GdkDragContext*, gint, gint, GtkSelecti
     reorder_tab_slot(t->app, dragged, t);
 }
 
+static bool should_use_mini(const BrowserApp* app, const TabSlot* slot, const std::string& url) {
+    return app && app->config.mini_mode && (!slot || !slot->force_webkit) && (starts_with(url, "http://") || starts_with(url, "https://"));
+}
+
+static gboolean delayed_ram_refresh(gpointer d) { update_ram_button(static_cast<BrowserApp*>(d)); return G_SOURCE_REMOVE; }
+
+static void maybe_teardown_webkit(BrowserApp* app) {
+    if (!app) return;
+    for (TabSlot* s : app->tabs) if (s->web_view) return;
+    free_content_filters(app->filters);
+    if (app->web_context) { webkit_web_context_clear_cache(app->web_context); g_object_unref(app->web_context); app->web_context = nullptr; }
+    if (app->incognito_context) { g_object_unref(app->incognito_context); app->incognito_context = nullptr; }
+#if defined(__GLIBC__)
+    malloc_trim(0);
+#endif
+    g_timeout_add(600, delayed_ram_refresh, app);
+}
+
+void update_tab_label(TabSlot* slot) {
+    if (!slot || !slot->tab_label) return;
+    std::string prefix;
+    if ((slot->web_view || slot->mini_view) && slot->loading) prefix += "↻ ";
+    if (slot->muted) prefix += "🔇 ";
+    else if (slot->playing_audio) prefix += "🔊 ";
+    if (slot->incognito) prefix += "[INC] ";
+    gtk_label_set_text(GTK_LABEL(slot->tab_label), (prefix + (slot->title.empty() ? "New Tab" : slot->title)).c_str());
+}
+
+static void sleep_tab(TabSlot* slot) {
+    if (!slot || slot->playing_audio) return;
+    if (slot->web_view) {
+        if (slot->app && slot->app->web_context) webkit_web_context_clear_cache(slot->app->web_context);
+        gtk_widget_destroy(GTK_WIDGET(slot->web_view)); slot->web_view = nullptr;
+    }
+    if (slot->mini_view) { mini_view_destroy(slot->mini_view); slot->mini_view = nullptr; }
+    update_tab_label(slot);
+    maybe_teardown_webkit(slot->app);
+}
+
+void refresh_tab_strip_active(BrowserApp* app) {
+    TabSlot* cur = get_current_tab(app);
+    int adaptive_chars = std::max(4, 14 - static_cast<int>(app->tabs.size()) / 2);
+    for (TabSlot* s : app->tabs) {
+        if (s->tab_label) gtk_label_set_width_chars(GTK_LABEL(s->tab_label), adaptive_chars);
+        if (!s->tab_pill) continue;
+        GtkStyleContext* sc = gtk_widget_get_style_context(s->tab_pill);
+        if (s == cur) gtk_style_context_add_class(sc, "tab-active");
+        else gtk_style_context_remove_class(sc, "tab-active");
+        if (s->incognito) gtk_style_context_add_class(sc, "tab-incognito");
+        else gtk_style_context_remove_class(sc, "tab-incognito");
+    }
+}
+
+TabSlot* get_current_tab(BrowserApp* app) {
+    if (!app->notebook) return nullptr;
+    gint p = gtk_notebook_get_current_page(GTK_NOTEBOOK(app->notebook));
+    if (p < 0) return nullptr;
+    GtkWidget* page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app->notebook), p);
+    return page ? static_cast<TabSlot*>(g_object_get_data(G_OBJECT(page), "tab-slot")) : nullptr;
+}
+
+WebKitWebView* get_current_webview(BrowserApp* app) {
+    TabSlot* s = get_current_tab(app);
+    return s ? s->web_view : nullptr;
+}
+
+void select_tab_slot(BrowserApp* app, TabSlot* slot) {
+    if (!app || !slot) return;
+    for (TabSlot* s : app->tabs) if (s != slot) sleep_tab(s);
+    if (!slot->web_view && !slot->mini_view) wake_tab(slot, nullptr);
+    gint p = gtk_notebook_page_num(GTK_NOTEBOOK(app->notebook), slot->container);
+    if (p >= 0) gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook), p);
+    refresh_tab_strip_active(app);
+    update_ram_button(app);
+}
+
+void sync_toolbar_for_tab(BrowserApp* app, TabSlot* slot) {
+    if (!slot) return;
+    if (!slot->web_view && !slot->mini_view && slot == get_current_tab(app)) wake_tab(slot, nullptr);
+    std::string shown_url = slot->url, shown_title = slot->title.empty() ? "New Tab" : slot->title;
+    bool can_back = false, can_fwd = false, loading = slot->loading;
+    gdouble progress = 0.0;
+
+    if (slot->mini_view) {
+        shown_url = slot->mini_view->current_url.empty() ? slot->url : slot->mini_view->current_url;
+        shown_title = slot->mini_view->current_title.empty() ? "New Tab" : slot->mini_view->current_title;
+        can_back = mini_view_can_go_back(slot->mini_view); can_fwd = mini_view_can_go_forward(slot->mini_view);
+        loading = slot->mini_view->loading;
+    } else if (slot->web_view) {
+        const gchar* u = webkit_web_view_get_uri(slot->web_view); if (u && *u) shown_url = u;
+        const gchar* t = webkit_web_view_get_title(slot->web_view); if (t && *t) shown_title = t;
+        can_back = webkit_web_view_can_go_back(slot->web_view);
+        can_fwd = webkit_web_view_can_go_forward(slot->web_view);
+        loading = webkit_web_view_is_loading(slot->web_view);
+        progress = webkit_web_view_get_estimated_load_progress(slot->web_view);
+    }
+
+    gtk_entry_set_text(GTK_ENTRY(app->url_entry), shown_url.c_str());
+    std::string suf = slot->incognito ? " - Sasy-Browser (Incognito)" : " - Sasy-Browser";
+    gtk_window_set_title(GTK_WINDOW(app->window), (shown_title + suf).c_str());
+    gtk_widget_set_sensitive(app->back_btn, can_back);
+    gtk_widget_set_sensitive(app->forward_btn, can_fwd);
+    gtk_button_set_label(GTK_BUTTON(app->reload_btn), loading ? "✕" : "↻");
+    update_star_button(app);
+    update_mini_button(app);
+    if (app->inc_btn) {
+        gtk_button_set_label(GTK_BUTTON(app->inc_btn), slot->incognito ? "INC:ON" : "INC");
+        GtkStyleContext* isc = gtk_widget_get_style_context(app->inc_btn);
+        if (slot->incognito) gtk_style_context_add_class(isc, "inc-on");
+        else gtk_style_context_remove_class(isc, "inc-on");
+    }
+    refresh_tab_strip_active(app);
+
+    if (loading && progress < 1.0) {
+        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(app->progress_bar), progress);
+        gtk_widget_show(app->progress_bar);
+    } else {
+        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(app->progress_bar), 0.0);
+        gtk_widget_hide(app->progress_bar);
+    }
+}
+
+void navigate_current(BrowserApp* app, const std::string& raw_input) {
+    TabSlot* slot = get_current_tab(app); if (!slot) return;
+    std::string target = normalize_url(raw_input, app->config);
+    slot->url = target; slot->reader_active = false;
+    bool want_mini = should_use_mini(app, slot, target);
+    if (want_mini && slot->mini_view) { mini_view_load_uri(slot->mini_view, target, true); }
+    else if (!want_mini && slot->web_view) { apply_tab_policies(app, slot->web_view, target); webkit_web_view_load_uri(slot->web_view, target.c_str()); gtk_widget_grab_focus(GTK_WIDGET(slot->web_view)); }
+    else { if (slot->web_view) { gtk_widget_destroy(GTK_WIDGET(slot->web_view)); slot->web_view = nullptr; } if (slot->mini_view) { mini_view_destroy(slot->mini_view); slot->mini_view = nullptr; } wake_tab(slot, nullptr); }
+    sync_toolbar_for_tab(app, slot); save_session_state(app);
+}
+
+void close_tab_slot(BrowserApp* app, TabSlot* slot) {
+    if (!app || !slot) return;
+    if (app->config.zero_cookies) clear_browser_cookies(app);
+    if (app->tabs.size() <= 1) { navigate_current(app, app->config.home_url); update_ram_button(app); return; }
+    if (slot->tab_pill) { gtk_widget_destroy(slot->tab_pill); slot->tab_pill = nullptr; }
+    if (slot->mini_view) { mini_view_destroy(slot->mini_view); slot->mini_view = nullptr; }
+    gint p = gtk_notebook_page_num(GTK_NOTEBOOK(app->notebook), slot->container);
+    app->tabs.erase(std::remove(app->tabs.begin(), app->tabs.end(), slot), app->tabs.end());
+    if (p >= 0) gtk_notebook_remove_page(GTK_NOTEBOOK(app->notebook), p);
+    delete slot;
+    if (TabSlot* cur = get_current_tab(app)) { if (!cur->web_view && !cur->mini_view) wake_tab(cur, nullptr); sync_toolbar_for_tab(app, cur); }
+    refresh_tab_strip_active(app); save_session_state(app); maybe_teardown_webkit(app); update_ram_button(app);
+}
+
+void close_other_tabs(BrowserApp* app, TabSlot* keep) {
+    if (!app || !keep) return;
+    std::vector<TabSlot*> to_close;
+    for (TabSlot* s : app->tabs) if (s != keep) to_close.push_back(s);
+    for (TabSlot* s : to_close) close_tab_slot(app, s);
+    select_tab_slot(app, keep);
+}
+
+void duplicate_tab_slot(BrowserApp* app, TabSlot* slot) {
+    if (app && slot) create_tab(app, slot->url.empty() ? app->config.home_url : slot->url, nullptr, slot->incognito);
+}
+
+void detach_tab_to_new_window(BrowserApp* app, TabSlot* slot) {
+    if (!app || !slot) return;
+    std::string bin = "sasy-browser";
+    std::string url = slot->url.empty() ? app->config.home_url : slot->url;
+    if (slot->incognito) {
+        char* argv[] = { const_cast<char*>(bin.c_str()), const_cast<char*>("--incognito"), const_cast<char*>(url.c_str()), nullptr };
+        g_spawn_async(nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, nullptr);
+    } else {
+        char* argv[] = { const_cast<char*>(bin.c_str()), const_cast<char*>(url.c_str()), nullptr };
+        g_spawn_async(nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, nullptr);
+    }
+    if (app->tabs.size() > 1) close_tab_slot(app, slot);
+}
+
+void reorder_tab_slot(BrowserApp* app, TabSlot* dragged, TabSlot* target) {
+    if (!app || !dragged || !target || dragged == target) return;
+    auto it_d = std::find(app->tabs.begin(), app->tabs.end(), dragged);
+    auto it_t = std::find(app->tabs.begin(), app->tabs.end(), target);
+    if (it_d == app->tabs.end() || it_t == app->tabs.end()) return;
+    size_t dst_idx = static_cast<size_t>(std::distance(app->tabs.begin(), it_t));
+    app->tabs.erase(it_d);
+    if (dst_idx > app->tabs.size()) dst_idx = app->tabs.size();
+    app->tabs.insert(app->tabs.begin() + static_cast<long>(dst_idx), dragged);
+    for (size_t i = 0; i < app->tabs.size(); ++i) {
+        TabSlot* s = app->tabs[i];
+        if (s->tab_pill) gtk_box_reorder_child(GTK_BOX(app->tab_bar), s->tab_pill, static_cast<gint>(i));
+        if (s->container) gtk_notebook_reorder_child(GTK_NOTEBOOK(app->notebook), s->container, static_cast<gint>(i));
+    }
+    refresh_tab_strip_active(app); save_session_state(app);
+}
+
+void zoom_current_tab(BrowserApp* app, int delta) {
+    app->zoom_pct = (delta == 0) ? 100 : std::clamp(app->zoom_pct + delta, 60, 220);
+    TabSlot* s = get_current_tab(app);
+    if (s && s->mini_view) { set_site_zoom(app->db, s->url, app->zoom_pct); mini_view_set_zoom(s->mini_view, app->zoom_pct); }
+    else if (s && s->web_view) { set_site_zoom(app->db, s->url, app->zoom_pct); webkit_web_view_set_zoom_level(s->web_view, app->zoom_pct / 100.0); }
+}
+
+void open_external_current(BrowserApp* app) {
+    TabSlot* s = get_current_tab(app);
+    if (s && (starts_with(s->url, "http://") || starts_with(s->url, "https://"))) open_externally(s->url, true);
+}
+
+void toggle_mini_mode(BrowserApp* app) {
+    app->config.mini_mode = !app->config.mini_mode;
+    save_config(app->config, app->config_path);
+    update_mini_button(app);
+    TabSlot* cur = get_current_tab(app);
+    for (TabSlot* s : app->tabs) { s->force_webkit = false; if (s != cur) sleep_tab(s); }
+    if (cur) {
+        if (cur->web_view) { gtk_widget_destroy(GTK_WIDGET(cur->web_view)); cur->web_view = nullptr; }
+        if (cur->mini_view) { mini_view_destroy(cur->mini_view); cur->mini_view = nullptr; }
+        wake_tab(cur, nullptr); sync_toolbar_for_tab(app, cur);
+    }
+    maybe_teardown_webkit(app); update_ram_button(app);
+}
+
+
 WebKitWebContext* ensure_web_context(BrowserApp* app, bool incognito) {
     WebKitWebContext*& ctx_ref = incognito ? app->incognito_context : app->web_context;
     if (ctx_ref) return ctx_ref;
@@ -522,21 +509,24 @@ WebKitWebContext* ensure_web_context(BrowserApp* app, bool incognito) {
     webkit_memory_pressure_settings_set_kill_threshold(mps, 0.0);
     if (!incognito) webkit_website_data_manager_set_memory_pressure_settings(mps);
 
-    ctx_ref = incognito ? webkit_web_context_new_ephemeral()
+    ctx_ref = (incognito || app->config.zero_cookies)
+        ? webkit_web_context_new_ephemeral()
         : WEBKIT_WEB_CONTEXT(g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", mps, nullptr));
     webkit_memory_pressure_settings_free(mps);
 
     webkit_web_context_set_cache_model(ctx_ref, WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER);
     webkit_web_context_set_spell_checking_enabled(ctx_ref, FALSE);
-    if (WebKitCookieManager* cm = webkit_web_context_get_cookie_manager(ctx_ref))
+    if (WebKitCookieManager* cm = webkit_web_context_get_cookie_manager(ctx_ref)) {
+        if (app->config.zero_cookies)
+            webkit_cookie_manager_set_persistent_storage(cm, nullptr, WEBKIT_COOKIE_PERSISTENT_STORAGE_TEXT);
         webkit_cookie_manager_set_accept_policy(cm, WEBKIT_COOKIE_POLICY_ACCEPT_NO_THIRD_PARTY);
+    }
     webkit_web_context_register_uri_scheme(ctx_ref, "info", on_mybrowser_scheme, app, nullptr);
     g_signal_connect(ctx_ref, "download-started", G_CALLBACK(on_download_started), app);
 
     WebKitSecurityManager* sec = webkit_web_context_get_security_manager(ctx_ref);
     webkit_security_manager_register_uri_scheme_as_secure(sec, "info");
     webkit_security_manager_register_uri_scheme_as_local(sec, "info");
-    if (!incognito && app->config.zero_cookies) clear_browser_cookies(app);
     if (!incognito) init_content_filters(app->filters, [app]() { apply_policies_all_tabs(app); });
     return ctx_ref;
 }
@@ -547,13 +537,40 @@ void wake_tab(TabSlot* slot, WebKitWebView* related_view) {
     std::string target = normalize_url(slot->url.empty() ? app->config.home_url : slot->url, app->config);
     if (!related_view && !slot->url.empty()) slot->url = target;
 
+    if (!related_view && should_use_mini(app, slot, target)) {
+        if (slot->web_view) { gtk_widget_destroy(GTK_WIDGET(slot->web_view)); slot->web_view = nullptr; }
+        slot->mini_view = mini_view_create(is_light_theme(app->config), app->config.block_images, get_site_zoom(app->db, target, 100));
+        slot->mini_view->on_navigated = [slot](const std::string& u, const std::string& t) {
+            slot->url = u; slot->title = t; update_tab_label(slot);
+            if (slot == get_current_tab(slot->app)) sync_toolbar_for_tab(slot->app, slot);
+            save_session_state(slot->app);
+        };
+        slot->mini_view->on_loading = [slot](bool ld) {
+            slot->loading = ld; update_tab_label(slot);
+            if (slot == get_current_tab(slot->app)) sync_toolbar_for_tab(slot->app, slot);
+            if (!ld) update_ram_button(slot->app);
+        };
+        slot->mini_view->on_open_webkit = [slot](const std::string& u) {
+            slot->force_webkit = true; slot->url = u;
+            if (slot->mini_view) { mini_view_destroy(slot->mini_view); slot->mini_view = nullptr; }
+            wake_tab(slot, nullptr); sync_toolbar_for_tab(slot->app, slot);
+        };
+        slot->mini_view->on_open_new_tab = [app, slot](const std::string& u) { create_tab(app, u, nullptr, slot->incognito); };
+        slot->mini_view->on_download = [app](const std::string& u) { start_download(app->downloads, u); update_dl_button(app); };
+        gtk_box_pack_start(GTK_BOX(slot->container), slot->mini_view->outer_box, TRUE, TRUE, 0);
+        gtk_widget_show_all(slot->mini_view->outer_box);
+        mini_view_load_uri(slot->mini_view, target, true);
+        maybe_teardown_webkit(app); return;
+    }
+
+    if (slot->mini_view) { mini_view_destroy(slot->mini_view); slot->mini_view = nullptr; }
     WebKitWebContext* ctx = ensure_web_context(app, slot->incognito);
     GtkWidget* w = nullptr;
     WebKitUserContentManager* ucm = nullptr;
     if (related_view) w = webkit_web_view_new_with_related_view(related_view);
     else {
         ucm = webkit_user_content_manager_new();
-        webkit_user_content_manager_register_script_message_handler(ucm, "info");
+        webkit_user_content_manager_register_script_message_handler(ucm, "sasy");
         webkit_user_content_manager_register_script_message_handler(ucm, "sasyext");
         apply_ucm_policies(app, ucm);
         w = GTK_WIDGET(g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", ctx, "user-content-manager", ucm, nullptr));
@@ -672,11 +689,10 @@ void restore_session_state(BrowserApp* app) {
 }
 
 void cleanup_browser_app(BrowserApp* app) {
-    if (app->config.zero_cookies) clear_browser_cookies(app);
     if (app->ram_timer_id) { g_source_remove(app->ram_timer_id); app->ram_timer_id = 0; }
     save_session_state(app);
     free_download_manager(app->downloads);
-    for (TabSlot* s : app->tabs) delete s;
+    for (TabSlot* s : app->tabs) { if (s->mini_view) mini_view_destroy(s->mini_view); delete s; }
     app->tabs.clear();
     free_content_filters(app->filters);
     if (app->web_context) { g_object_unref(app->web_context); app->web_context = nullptr; }

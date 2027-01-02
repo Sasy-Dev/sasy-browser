@@ -1,3 +1,4 @@
+#include "mini_engine.hpp"
 #include "backup.hpp"
 #pragma once
 
@@ -28,6 +29,8 @@ struct TabSlot {
     GtkWidget* tab_pill = nullptr;
     GtkWidget* tab_label = nullptr;
     WebKitWebView* web_view = nullptr;
+    MiniView* mini_view = nullptr;
+    bool force_webkit = false;
     std::string url;
     std::string title = "New Tab";
     bool reader_active = false;
